@@ -1,5 +1,11 @@
 
-       <img width="801" height="216" alt="image" src="https://github.com/user-attachments/assets/1d145bb9-1147-484d-8980-c659c426aa49" />
+<p align="center">
+  <img
+    src="https://github.com/user-attachments/assets/1d145bb9-1147-484d-8980-c659c426aa49"
+    alt="WinSlim"
+    width="801"
+  />
+</p>
 
 
 # WinSlim 11 · WSCore
