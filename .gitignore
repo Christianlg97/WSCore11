@@ -1,0 +1,14 @@
+# Archivos del sistema de Windows
+desktop.ini
+**/desktop.ini
+Thumbs.db
+
+# ISOs y artefactos pesados / builds
+*.iso
+Base/
+Builds/
+
+# Documentación y actualizaciones
+DOCUMENTACIÓN/
+DOCUMENTACION/
+Updates/

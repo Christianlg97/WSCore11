@@ -1,0 +1,36 @@
+* Mensaje de bienvenida interactivo: 
+
+- Se debe compilar un .exe que muestre una ventana con un mensaje informativo, en este caso de bienvenida con su boton   de aceptar (el cual al pulsar   permitirá pasar a la parte de instalación en disco), luego para que el instalador detecte dicho .exe se debe modificar el   archivo "winpeshl.ini",   ubicado en la ruta "\windows\System32" dentro de la sub-imagen de "Windows Setup", montada en NT-Lite.
+
+  Dentro de dicho archivo se debe añadir antes de la entrada "(%SYSTEMDRIVE%\setup.exe)" lo siguiente: "(AppPath = %SYSTEMDRIVE%\NombreDelExe.exe)"
+
+
+
+* Personalización del fondo (Wallpaper):
+ 
+- El cambio de pre-fondos de pantalla se realiza mediante la sustitución del archivo "background.bmp" y "setup.bmp" . Para que el sistema lo reconozca correctamente en Windows 10 LTSC, 
+  la imagen debe ubicarse específicamente en la ruta (\Windows\System32\). Para "setup.bmp".
+  y en (\sources). Para "background.bmp".
+
+  Se debe usar el formato estándar Bitmap (.bmp) a   1024x768, 
+
+- El cambio de fondo de pantalla se realiza mediante el reemplazo con resourse hacker el archivo .dll: "(spwizimg.dll)" 
+  ubicado en "(\sources)";
+
+  En concreto, editar el Bitmap identificado como: "(517 : 1033)"
+
+  
+
+* Personalización del logo de windows en la ventana de selección de idioma: 
+
+- Se debe editar con resourse hacker el archivo .dll: "(spwizimg.dll)" 
+  ubicado en "(\sources)";
+
+  En concreto, editar el Bitmap identificado como: "(409:1033)"
+  
+
+
+* Verificación de compatibilidad (checkpopcnt.exe): 
+
+- Se identifica este binario (presente en versiones modernas como 24H2) como un validador de la     instrucción POPCNT. Para mantener la máxima   compatibilidad de WinSlim con hardware antiguo y evitar errores de arranque o BSOD, 
+  se recomienda mantener los binarios originales de la versión 19044, que no imponen esta restricción de instrucción de CPU de forma tan estricta.
