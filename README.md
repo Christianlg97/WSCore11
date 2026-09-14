@@ -61,7 +61,7 @@ flowchart TD
 | `RunAdmin` / `RunTI` | Ejecutan comandos con espera y registran códigos de salida. `RunTI` utiliza NSudoLC con `-U:T -P:E -Wait`; si falta NSudo, continúa con el contexto administrador disponible. |
 | `Components/Hooks` | Integra registro, paginación, agrupación de servicios, accesos directos, monitor de unidades y herramientas de mantenimiento. |
 
-[PreOOBE.vbs](WinSlimLauncher/PreOOBE.vbs) es una alternativa presente en el árbol; el XML actual llama al **CMD**. El proceso no es completamente desatendido: espera la elección de Thorium **AVX2, AVX o SSE3**. El instalador AVX512 está incluido, pero no tiene opción en ese selector.
+[PreOOBE.vbs](WinSlimLauncher/PreOOBE.vbs) es una alternativa presente en el árbol; el XML actual llama al **CMD**. El proceso no es completamente desatendido: espera la elección de la variante de Thorium (**AVX2, AVX, SSE3 o AVX-512** para PCs con Ryzen Zen 4 o Intel Skylake-X).
 
 ### Registro y diagnóstico
 

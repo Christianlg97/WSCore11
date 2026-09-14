@@ -1138,9 +1138,14 @@ UpdateStep("¿Qué tipo de PC tienes? (Para optimizar el navegador)")
 thoriumDir := components . "\Browser"
 ; Fallback si se está ejecutando desde el entorno de desarrollo/fuente
 if !DirExist(thoriumDir) {
-    sourceThorium := A_ScriptDir . "\..\..\WSCore(Dev)\WSCore\Components\Browser"
-    if DirExist(sourceThorium)
+    sourceThorium := A_ScriptDir . "\..\WSCore\Components\Browser"
+    if DirExist(sourceThorium) {
         thoriumDir := sourceThorium
+    } else {
+        sourceThorium := A_ScriptDir . "\..\..\WSCore(Dev)\WSCore\Components\Browser"
+        if DirExist(sourceThorium)
+            thoriumDir := sourceThorium
+    }
 }
 
 targetInstaller := ""
@@ -1156,22 +1161,24 @@ ReminderText := MyGui.AddText("x0 y" dotYBase " w" ScreenW " Center BackgroundTr
 ; --- CONFIGURACIÓN DE BOTONES ---
 WinSetExStyle("-0x20", "ahk_id " MyGui.Hwnd)
 
-BtnW := Round(ScreenW * 0.18)
+BtnW := Round(ScreenW * 0.185)
 BtnH := Round(ScreenH * 0.048)
-Spacing := Round(ScreenW * 0.015)
-TotalW := (BtnW * 3) + (Spacing * 2)
+Spacing := Round(ScreenW * 0.010)
+TotalW := (BtnW * 4) + (Spacing * 3)
 StartX := (ScreenW - TotalW) // 2
 BtnY := dotYBase + Round(ScreenH * 0.12)
 
-MyGui.SetFont("s" Round(ScreenH*0.024/2) " cFFFFFF", "Segoe UI")
+MyGui.SetFont("s" Round(ScreenH*0.022/2) " cFFFFFF", "Segoe UI")
 
 btn1 := MyGui.AddButton("x" StartX " y" BtnY " w" BtnW " h" BtnH, "PC/Portatil gaming potente")
-btn2 := MyGui.AddButton("x" StartX + BtnW + Spacing " y" BtnY " w" BtnW " h" BtnH, "PC/portatil estandard")
+btn2 := MyGui.AddButton("x" StartX + (BtnW + Spacing) " y" BtnY " w" BtnW " h" BtnH, "PC/portatil estandard")
 btn3 := MyGui.AddButton("x" StartX + (BtnW + Spacing) * 2 " y" BtnY " w" BtnW " h" BtnH, "PC/Portátil antiguo")
+btn4 := MyGui.AddButton("x" StartX + (BtnW + Spacing) * 3 " y" BtnY " w" BtnW " h" BtnH, "PC con AMD Zen 4 / Intel Skylake-X o posteriores")
 
 DllCall("uxtheme\SetWindowTheme", "Ptr", btn1.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
 DllCall("uxtheme\SetWindowTheme", "Ptr", btn2.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
 DllCall("uxtheme\SetWindowTheme", "Ptr", btn3.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
+DllCall("uxtheme\SetWindowTheme", "Ptr", btn4.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
 
 global thoriumChoice := ""
 ThoriumChoice_Set(choice) {
@@ -1181,6 +1188,7 @@ ThoriumChoice_Set(choice) {
 btn1.OnEvent("Click", (*) => ThoriumChoice_Set("AVX2"))
 btn2.OnEvent("Click", (*) => ThoriumChoice_Set("AVX"))
 btn3.OnEvent("Click", (*) => ThoriumChoice_Set("SSE3"))
+btn4.OnEvent("Click", (*) => ThoriumChoice_Set("AVX512"))
 
 ; Esperar selección
 While (thoriumChoice = "") {
@@ -1191,6 +1199,7 @@ While (thoriumChoice = "") {
 btn1.Visible := false
 btn2.Visible := false
 btn3.Visible := false
+btn4.Visible := false
 ReminderText.Visible := false
 
 for dot in dots
@@ -1199,7 +1208,10 @@ for dot in dots
 ; Restaurar click-through
 WinSetExStyle("+0x20", "ahk_id " MyGui.Hwnd)
 
-if (thoriumChoice = "AVX2") {
+if (thoriumChoice = "AVX512") {
+    targetInstaller := "thorium_AVX512_mini_installer.exe"
+    cpuGrade := "AVX-512 (Rendimiento Extremo)"
+} else if (thoriumChoice = "AVX2") {
     targetInstaller := "thorium_AVX2_mini_installer.exe"
     cpuGrade := "AVX2 (Máximo Rendimiento)"
 } else if (thoriumChoice = "AVX") {
