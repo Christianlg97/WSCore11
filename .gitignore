@@ -10,3 +10,8 @@ Builds/
 
 # Documentación y actualizaciones
 Updates/
+
+
+# Ocultar el fix para Desktop.ini
+fix_desktop_ini.cmd
+**/fix_desktop_ini.cmd
