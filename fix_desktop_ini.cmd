@@ -12,7 +12,7 @@ echo [1/2] Buscando y eliminando desktop.ini dentro de .git...
 
 :: Quitar atributos y eliminar con del nativo
 attrib -h -r -s /s ".git\desktop.ini" >nul 2>&1
-del /f /s /q /a:h /a:s /a:r /a ".git\desktop.ini" >nul 2>&1
+del /f /s /q /a ".git\desktop.ini" >nul 2>&1
 
 :: Verificar con PowerShell si queda alguno o confirmar limpieza
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$files = Get-ChildItem -Path '.git' -Filter 'desktop.ini' -Recurse -Force -ErrorAction SilentlyContinue; if ($files) { $count = $files.Count; $files | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue; Write-Host ('  [ELIMINADO] ' + $_.FullName) -ForegroundColor Yellow }; Write-Host ('[OK] Se eliminaron ' + $count + ' archivo(s) restantes de .git.') -ForegroundColor Green } else { Write-Host '  [OK] Carpeta .git limpia. No quedan archivos desktop.ini.' -ForegroundColor Green }"
