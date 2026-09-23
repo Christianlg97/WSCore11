@@ -1647,9 +1647,9 @@ RunAdmin('del /f /q "' components '\Bright\Bright.exe"')
 RunAdmin('del /q /s "' tempDir '\*"')
 RunAdmin('del /q /s "' sysRoot '\Temp\*"')
 
-; DISM - Recuperación de espacio (Master Move)
-UpdateStep("Ejecutando limpieza profunda del Kernel (DISM /ResetBase)...")
-RunTI('dism /online /cleanup-image /startcomponentcleanup /resetbase')
+; DISM - Limpieza y optimización de componentes del Kernel
+UpdateStep("Limpiando y optimizando componentes del Kernel... (DISM /StartComponentCleanup)...")
+RunTI('dism /online /cleanup-image /startcomponentcleanup')
 
 ; Delivery Optimization
 RunAdmin('del /q /s "' sysRoot '\SoftwareDistribution\Download\*"')
