@@ -1653,7 +1653,6 @@ RunTI('dism /online /cleanup-image /startcomponentcleanup')
 
 ; Delivery Optimization
 RunAdmin('del /q /s "' sysRoot '\SoftwareDistribution\Download\*"')
-RunAdmin('del /q /s "' programData '\Microsoft\Windows\DeliveryOptimization\*"')
 
 ; Iconos y thumbnails
 RunAdmin('del /q /s "' localApp '\Microsoft\Windows\Explorer\thumbcache_*"')
