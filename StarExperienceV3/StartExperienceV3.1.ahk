@@ -1648,7 +1648,7 @@ RunAdmin('del /q /s "' tempDir '\*"')
 RunAdmin('del /q /s "' sysRoot '\Temp\*"')
 
 ; DISM - Limpieza y optimización de componentes del Kernel
-UpdateStep("Limpiando y optimizando componentes del Kernel... (DISM /StartComponentCleanup)...")
+UpdateStep("Limpiando y optimizando componentes del Kernel... (DISM /StartComponentCleanup)")
 RunTI('dism /online /cleanup-image /startcomponentcleanup')
 
 ; Delivery Optimization
