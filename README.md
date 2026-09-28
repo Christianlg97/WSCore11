@@ -19,7 +19,7 @@ WinSlim configura Windows como un conjunto de subsistemas interdependientes: ser
 >
 > El objetivo es reducir actividad innecesaria y buscar un equilibrio entre latencia, frametime, multitarea, estabilidad y compatibilidad. Es una intención de diseño, no una garantía de rendimiento ni de compatibilidad universal.
 
-**Estado del código:** `R1.5 · P-2.1.3_120926 · Rev.53`, según `OEMInformation` en [Reg-ops.reg](WSCore_DEV/WSCore/Components/Hooks/REGops/Reg-ops.reg). Documentación contrastada con el árbol disponible el **13 de septiembre de 2026**; este identificador no acredita una publicación estable.
+**Estado del código:** `R1.5 · P-2.2.3_280926 · Rev.63`, según `OEMInformation` en [Reg-ops.reg](WSCore_DEV/WSCore/Components/Hooks/REGops/Reg-ops.reg). Documentación contrastada con el árbol disponible el **13 de septiembre de 2026**; este identificador no acredita una publicación estable.
 
 [Arquitectura](#arquitectura-y-wscore) · [Cambios](#cambios-sobre-windows) · [Despliegue](#despliegue) · [Compatibilidad](#compatibilidad-y-trade-offs) · [Seguridad](#security-considerations) · [Changelog](#changelog) · [Desarrollo](#desarrollo)
 
