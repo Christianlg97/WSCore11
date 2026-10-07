@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 46  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 43  ; nº real de fases hasta "Hemos terminado."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -139,7 +139,7 @@ UpdateStep(desc := "") {
 
     percent := Round((ProgressStep / ProgressMaxSteps) * 100)
 
-    if (percent > 100)
+    if (percent > 100 || desc = "Hemos terminado.")
         percent := 100
 
     MyProgress.Value := percent
@@ -888,56 +888,6 @@ RunTI("powershell -NoProfile -ExecutionPolicy Bypass -Command `"$adapters = Get-
 RunAdmin('ipconfig /flushdns')
 
 
-
-
-
-; --- Optimización de Servicios ---
-UpdateStep("Optimizando servicios en segundo plano... (WinSlim BrainBoost® Engine)")
-
-services_auto := ["AudioEndpointBuilder", "Audiosrv", "BFE", "BrokerInfrastructure", "camsvc", "CDPUserSvc", "CoreMessagingRegistrar", "CryptSvc", "DcomLaunch", "Dhcp", "DispBrokerDesktopSvc", "Dnscache", "DPS", "EventLog", "EventSystem", "FontCache", "gpsvc", "iphlpsvc", "LanmanServer", "LanmanWorkstation", "LSM", "mpssvc", "NlaSvc", "nsi", "Power", "ProfSvc", "RpcEptMapper", "RpcSs", "SamSs", "Schedule", "SENS", "StateRepository", "SystemEventsBroker", "TextInputManagementService", "Themes", "UserManager", "VGAuthService", "VM3DService", "VMTools", "Wcmsvc", "Winmgmt", "WlanSvc", "WpnUserService"]
-services_delayed := ["CDPSvc", "DoSvc", "InventorySvc", "MapsBroker", "sppsvc", "Spooler"]
-services_demand := ["AarSvc", "ADPSvc", "ALG", "AppIDSvc", "Appinfo", "AppMgmt", "AppReadiness", "AppXSvc", "ApxSvc", "autotimesvc", "AxInstSV", "BcastDVRUserService", "BITS", "BluetoothUserService", "BTAGService", "BthAvctpSvc", "bthserv", "CaptureService", "cbdhsvc", "CertPropSvc", "ClipSVC", "CloudBackupRestoreSvc", "cloudidsvc", "COMSysApp", "ConsentUxUserSvc", "CredentialEnrollmentManagerUserSvc", "CscService", "dcsvc", "defragsvc", "DeviceAssociationBrokerSvc", "DeviceAssociationService", "DeviceInstall", "DevicePickerUserSvc", "DevicesFlowUserSvc", "DevQueryBroker", "diagsvc", "DisplayEnhancementService", "DmEnrollmentSvc", "dot3svc", "DsmSvc", "DsSvc", "EapHost", "EFS", "embeddedmode", "EntAppSvc", "fdPHost", "FDResPub", "fhsvc", "FrameServer", "FrameServerMonitor", "GameInputSvc", "GraphicsPerfSvc", "hidserv", "hpatchmon", "HvHost", "icssvc", "IKEEXT", "InstallService", "IpxlatCfgSvc", "KeyIso", "KtmRm", "lfsvc", "LicenseManager", "LocalKdc", "LxpSvc", "McmSvc", "McpManagementService", "midisrv", "MSiSCSI", "msiserver", "NaturalAuthentication", "NcaSvc", "NcbService", "NcdAutoSetup", "Netlogon", "Netman", "netprofm", "NetSetupSvc", "NgcCtnrSvc", "NgcSvc", "NPSMSvc", "P9RdrService", "PcaSvc", "PeerDistSvc", "PenService", "perceptionsimulation", "PerfHost", "PhoneSvc", "pla", "PlugPlay", "PolicyAgent", "PrintDeviceConfigurationService", "PrintNotify", "PrintScanBrokerService", "PrintWorkflowUserSvc", "PushToInstall", "QWAVE", "RasAuto", "RasMan", "refsdedupsvc", "RmSvc", "RpcLocator", "SCardSvr", "ScDeviceEnum", "SCPolicySvc", "SDRSVC", "seclogon", "SEMgrSvc", "SensorDataService", "SensorService", "SessionEnv", "SharedAccess", "smphost", "SmsRouter", "SNMPTrap", "SSDPSRV", "SstpSvc", "StiSvc", "StorSvc", "svsvc", "swprv", "TapiSrv", "TermService", "TieringEngineService", "TimeBrokerSvc", "TokenBroker", "TroubleshootingSvc", "TrustedInstaller", "UdkUserSvc", "UmRdpService", "UnistoreSvc", "upnphost", "UserDataSvc", "UsoSvc", "VaultSvc", "vds", "VSS", "W32Time", "WalletService", "WarpJITSvc", "wbengine", "WbioSrvc", "wcncsvc", "WdiSystemHost", "WebClient", "webthreatdefsvc", "Wecsvc", "WEPHOSTSVC", "WFDSConMgrSvc", "WiaRpc", "WinHttpAutoProxySvc", "WinRM", "wisvc", "wlidsvc", "wlpasvc", "WManSvc", "wmiApSrv", "WpcMonSvc", "WPDBusEnum", "wuauserv", "WwanSvc", "XblAuthManager", "XblGameSave", "XboxGipSvc", "XboxNetApiSvc", "ZTHELPER"]
-services_disabled := ["AppVClient", "AssignedAccessManagerSvc", "DiagTrack", "DialogBlockingService", "dmwappushservice", "DusmSvc", "FontCache3.0.0.0", "lltdsvc", "lmhosts", "MessagingService", "MSDTC", "MsKeyboardFilter", "NetTcpPortSharing", "PimIndexMaintenanceSvc", "RemoteAccess", "RemoteRegistry", "SensrSvc", "ShellHWDetection", "shpamsvc", "ssh-agent", "SysMain", "TrkWks", "tzautoupdate", "UevAgentService", "vmicguestinterface", "vmicheartbeat", "vmickvpexchange", "vmicrdv", "vmicshutdown", "vmictimesync", "vmicvmsession", "vmicvss", "WaaSMedicSvc", "WdiServiceHost", "webthreatdefusersvc", "wercplsupport", "WerSvc", "WMPNetworkSvc", "WpnService", "WSAIFabricSvc", "WSearch"]
-
-; ==========================================================
-; NORMALIZAR DELAYED AUTOSTART
-; ==========================================================
-
-for _, srv in services_auto {
-    RunTI('reg.exe delete "HKLM\SYSTEM\CurrentControlSet\Services\' srv '" /v "DelayedAutostart" /f')
-}
-
-for _, srv in services_demand {
-    RunTI('reg.exe delete "HKLM\SYSTEM\CurrentControlSet\Services\' srv '" /v "DelayedAutostart" /f')
-}
-
-for _, srv in services_disabled {
-    RunTI('reg.exe delete "HKLM\SYSTEM\CurrentControlSet\Services\' srv '" /v "DelayedAutostart" /f')
-}
-
-
-; ==========================================================
-; APLICAR TIPOS DE INICIO
-; ==========================================================
-
-for _, srv in services_auto {
-    RunTI('sc.exe config "' srv '" start= auto')
-}
-
-for _, srv in services_delayed {
-    RunTI('sc.exe config "' srv '" start= delayed-auto')
-}
-
-for _, srv in services_demand {
-    RunTI('sc.exe config "' srv '" start= demand')
-}
-
-for _, srv in services_disabled {
-    RunTI('sc.exe config "' srv '" start= disabled')
-}
-
-; WSearch puede venir ya iniciado desde Windows stock.
-RunTI('sc.exe stop "WSearch"')
 
 
 
