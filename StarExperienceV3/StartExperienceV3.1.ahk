@@ -1738,6 +1738,25 @@ RunAdmin('del /q /s "' sysRoot '\Panther\*"')
 ; WinRE
 ; (WinRE se deja intacto por seguridad para garantizar opciones de recuperación)
 
+; --- Registro en RunOnce para eliminar StartExperience de forma oculta tras el reinicio ---
+cleanExpVbs := customPath "\Remove_StartExperience.vbs"
+vbsCode := 'On Error Resume Next`r`n'
+vbsCode .= 'Set fso = CreateObject("Scripting.FileSystemObject")`r`n'
+vbsCode .= 'Set shell = CreateObject("WScript.Shell")`r`n'
+vbsCode .= 'shell.Run "cmd.exe /c del /f /q /a """ & "' customPath '\StartExperience*""" & " & del /f /q /a """ & "' customPath '\StarExperience*""" & " & rmdir /s /q """ & "' customPath '\StartExperience*""" & " & rmdir /s /q """ & "' customPath '\StarExperience*""", 0, True`r`n'
+vbsCode .= 'fso.DeleteFile WScript.ScriptFullName, True`r`n'
+
+try {
+    if FileExist(cleanExpVbs)
+        FileDelete(cleanExpVbs)
+    FileAppend(vbsCode, cleanExpVbs, "UTF-8-RAW")
+    
+    RunAdmin('reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce" /v "WinSlim_CleanStartExperience" /t REG_SZ /d "wscript.exe //B //Nologo \"' cleanExpVbs '\"" /f')
+    LogMsg("CLEANUP", "OK", "RunOnce para eliminación de StartExperience registrado exitosamente.")
+} catch as e {
+    LogMsg("CLEANUP", "ERROR", "Fallo al registrar RunOnce para StartExperience: " e.Message)
+}
+
 UpdateStep("Hemos terminado.")
 LogMsg("FINISH", "OK", "=== INSTALACIÓN DE STAREXPERIENCE V3 FINALIZADA CON ÉXITO. REINICIANDO SISTEMA ===")
 Sleep 3000
