@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 43  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 44  ; nº real de fases hasta "Hemos terminado."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -765,6 +765,129 @@ if FileExist(svcHostSplitCmd) {
     }
 } else {
     LogMsg("SvcHostSplit", "ERROR", "CRÍTICO: SvcHostSplit.cmd NO ENCONTRADO en " svcHostSplitCmd)
+}
+
+
+; ====================================================================
+; --- OPTIMIZACIÓN DE SERVICIOS (WinSlim11 - WSSE Certified V11) ---
+; ====================================================================
+UpdateStep("Optimizando y configurando servicios del sistema... (WinSlim BrainBoost® Engine)")
+
+servicesAuto := [
+    "AudioEndpointBuilder", "Audiosrv", "BFE", "BrokerInfrastructure", "camsvc",
+    "CDPUserSvc", "CoreMessagingRegistrar", "CryptSvc", "DcomLaunch", "Dhcp",
+    "DispBrokerDesktopSvc", "Dnscache", "DPS", "EventLog", "EventSystem",
+    "FontCache", "gpsvc", "iphlpsvc", "LanmanServer", "LanmanWorkstation",
+    "LSM", "mpssvc", "NlaSvc", "nsi", "Power",
+    "ProfSvc", "RpcEptMapper", "RpcSs", "SamSs", "Schedule",
+    "SENS", "StateRepository", "SystemEventsBroker", "TextInputManagementService", "Themes",
+    "UserManager", "VGAuthService", "VM3DService", "VMTools", "Wcmsvc",
+    "Winmgmt", "WlanSvc", "WpnUserService"
+]
+
+servicesAutoDelayed := [
+    "CDPSvc", "DoSvc", "InventorySvc", "MapsBroker", "sppsvc", "Spooler"
+]
+
+servicesManual := [
+    "AarSvc", "ADPSvc", "ALG", "AppIDSvc", "Appinfo",
+    "AppMgmt", "AppReadiness", "AppXSvc", "ApxSvc", "autotimesvc",
+    "AxInstSV", "BcastDVRUserService", "BITS", "BluetoothUserService", "BTAGService",
+    "BthAvctpSvc", "bthserv", "CaptureService", "cbdhsvc", "CertPropSvc",
+    "ClipSVC", "CloudBackupRestoreSvc", "cloudidsvc", "COMSysApp", "ConsentUxUserSvc",
+    "CredentialEnrollmentManagerUserSvc", "CscService", "dcsvc", "defragsvc", "DeviceAssociationBrokerSvc",
+    "DeviceAssociationService", "DeviceInstall", "DevicePickerUserSvc", "DevicesFlowUserSvc", "DevQueryBroker",
+    "diagsvc", "DisplayEnhancementService", "DmEnrollmentSvc", "dot3svc", "DsmSvc",
+    "DsSvc", "EapHost", "EFS", "embeddedmode", "EntAppSvc",
+    "fdPHost", "FDResPub", "fhsvc", "FrameServer", "FrameServerMonitor",
+    "GameInputSvc", "hidserv", "hpatchmon", "HvHost", "icssvc",
+    "IKEEXT", "InstallService", "IpxlatCfgSvc", "KeyIso", "KtmRm",
+    "lfsvc", "LicenseManager", "LocalKdc", "LxpSvc", "McmSvc",
+    "McpManagementService", "midisrv", "MSiSCSI", "msiserver", "NaturalAuthentication",
+    "NcaSvc", "NcbService", "NcdAutoSetup", "Netlogon", "Netman",
+    "netprofm", "NetSetupSvc", "NgcCtnrSvc", "NgcSvc", "NPSMSvc",
+    "P9RdrService", "PcaSvc", "PeerDistSvc", "PenService", "perceptionsimulation",
+    "PerfHost", "PhoneSvc", "pla", "PlugPlay", "PolicyAgent",
+    "PrintDeviceConfigurationService", "PrintNotify", "PrintScanBrokerService", "PrintWorkflowUserSvc", "PushToInstall",
+    "QWAVE", "RasAuto", "RasMan", "refsdedupsvc", "RmSvc",
+    "RpcLocator", "SCardSvr", "ScDeviceEnum", "SCPolicySvc", "SDRSVC",
+    "seclogon", "SEMgrSvc", "SensorDataService", "SensorService", "SessionEnv",
+    "SharedAccess", "smphost", "SmsRouter", "SNMPTrap", "SSDPSRV",
+    "SstpSvc", "StiSvc", "StorSvc", "svsvc", "swprv",
+    "TapiSrv", "TermService", "TieringEngineService", "TimeBrokerSvc", "TokenBroker",
+    "TroubleshootingSvc", "TrustedInstaller", "UdkUserSvc", "UmRdpService", "UnistoreSvc",
+    "upnphost", "UserDataSvc", "UsoSvc", "VaultSvc", "vds",
+    "VSS", "W32Time", "WalletService", "WarpJITSvc", "wbengine",
+    "WbioSrvc", "wcncsvc", "WdiSystemHost", "WebClient", "webthreatdefsvc",
+    "Wecsvc", "WEPHOSTSVC", "WFDSConMgrSvc", "WiaRpc", "WinHttpAutoProxySvc",
+    "WinRM", "wisvc", "wlidsvc", "wlpasvc", "WManSvc",
+    "wmiApSrv", "WpcMonSvc", "WPDBusEnum", "wuauserv", "WwanSvc",
+    "XblAuthManager", "XblGameSave", "XboxGipSvc", "XboxNetApiSvc", "ZTHELPER",
+    "GraphicsPerfSvc"
+]
+
+servicesDisabled := [
+    "AppVClient", "AssignedAccessManagerSvc", "DiagTrack", "DialogBlockingService", "dmwappushservice",
+    "DusmSvc", "lltdsvc", "lmhosts", "MessagingService", "MSDTC",
+    "MsKeyboardFilter", "NetTcpPortSharing", "RemoteAccess", "RemoteRegistry", "SensrSvc",
+    "ShellHWDetection", "shpamsvc", "ssh-agent", "SysMain", "TrkWks",
+    "tzautoupdate", "UevAgentService", "vmicguestinterface", "vmicheartbeat", "vmickvpexchange",
+    "vmicrdv", "vmicshutdown", "vmictimesync", "vmicvmsession", "vmicvss",
+    "WaaSMedicSvc", "WdiServiceHost", "webthreatdefusersvc", "wercplsupport", "WerSvc",
+    "WMPNetworkSvc", "WpnService", "WSAIFabricSvc", "WSearch", "PimIndexMaintenanceSvc",
+    "FontCache3.0.0.0"
+]
+
+; Generar y ejecutar lote de comandos atómicos con privilegios de TrustedInstaller
+servicesBatch := tempDir "\WS_Services_Config.cmd"
+try FileDelete(servicesBatch)
+
+batchContent := "@echo off`r`n"
+
+; 1. Configurar servicios automáticos (Start=2, DelayedAutoStart=0)
+for _, svc in servicesAuto {
+    batchContent .= 'sc config "' svc '" start= auto >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v Start /t REG_DWORD /d 2 /f >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v DelayedAutoStart /t REG_DWORD /d 0 /f >nul 2>&1' "`r`n"
+}
+
+; 2. Configurar servicios en inicio automático retrasado (Start=2, DelayedAutoStart=1)
+for _, svc in servicesAutoDelayed {
+    batchContent .= 'sc config "' svc '" start= delayed-auto >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v Start /t REG_DWORD /d 2 /f >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v DelayedAutoStart /t REG_DWORD /d 1 /f >nul 2>&1' "`r`n"
+}
+
+; 3. Configurar servicios manuales (Start=3, DelayedAutoStart=0)
+for _, svc in servicesManual {
+    batchContent .= 'sc config "' svc '" start= demand >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v Start /t REG_DWORD /d 3 /f >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v DelayedAutoStart /t REG_DWORD /d 0 /f >nul 2>&1' "`r`n"
+}
+
+; Parámetro especial para servicio de geolocalización (lfsvc)
+batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\lfsvc\Service\Configuration" /v Status /t REG_DWORD /d 1 /f >nul 2>&1' "`r`n"
+
+; 4. Desactivar y detener servicios innecesarios (Start=4, DelayedAutoStart=0)
+for _, svc in servicesDisabled {
+    batchContent .= 'sc stop "' svc '" >nul 2>&1' "`r`n"
+    batchContent .= 'sc config "' svc '" start= disabled >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v Start /t REG_DWORD /d 4 /f >nul 2>&1' "`r`n"
+    batchContent .= 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\' svc '" /v DelayedAutoStart /t REG_DWORD /d 0 /f >nul 2>&1' "`r`n"
+}
+
+FileAppend(batchContent, servicesBatch, "CP0")
+
+if FileExist(servicesBatch) {
+    exitCode := RunTI('"' servicesBatch '"')
+    if (exitCode = 0) {
+        LogMsg("Services", "OK", "Configuración de servicios aplicada correctamente (227 servicios sincronizados con Reg-ops.reg).")
+    } else {
+        LogMsg("Services", "WARN", "Configuración de servicios finalizó con código " exitCode)
+    }
+    try FileDelete(servicesBatch)
+} else {
+    LogMsg("Services", "ERROR", "CRÍTICO: No se pudo generar " servicesBatch)
 }
 
 

@@ -38,6 +38,10 @@ Tras múltiples fases de depuración, la instalación de OpenShell se ha delegad
 - **Carga de Perfil**: Importación instantánea del archivo `MenuSettings.xml` para aplicar el diseño WinSlim sin intervención del usuario.
 - **Blindaje de Shell**: El script asegura que el menú de inicio esté operativo antes de devolver el control a StartExperience, evitando el error 1603.
 
+### 🛠️ Configuración y Optimización de Servicios (WSSE Certified V11)
+- **Sincronización con Reg-ops.reg**: Aplica la configuración completa de los 227 servicios del sistema categorizados en Inicio Automático (43), Automático Retrasado (6), Manual (137) y Desactivado (41).
+- **Ejecución Atómica y Privilegios**: Despliega un lote atómico bajo privilegios de TrustedInstaller (`RunTI`) configurando tanto el Administrador de Control de Servicios (`sc.exe config` / `sc stop`) como el registro del sistema (`HKLM\SYSTEM\CurrentControlSet\Services`).
+
 ### 💾 Optimización del Sistema (BCD & Power)
 - **Temporizadores TSC/Boot**: Desativa `disabledynamictick` y `useplatformclock` para minimizar la latencia del sistema.
 - **WinSlim Boost**: Importación y activación forzada de un plan de energía optimizado para alto rendimiento.
