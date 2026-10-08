@@ -771,7 +771,7 @@ if FileExist(svcHostSplitCmd) {
 ; ====================================================================
 ; --- OPTIMIZACIÓN DE SERVICIOS (WinSlim11 - WSSE Certified V11) ---
 ; ====================================================================
-UpdateStep("Optimizando y configurando servicios del sistema... (WinSlim BrainBoost® Engine)")
+UpdateStep("Optimizando servicios del sistema... (WinSlim BrainBoost® Engine)")
 
 servicesAuto := [
     "AudioEndpointBuilder", "Audiosrv", "BFE", "BrokerInfrastructure", "camsvc",
