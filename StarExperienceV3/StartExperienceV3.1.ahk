@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 43  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 41  ; nº real de fases hasta "Hemos terminado."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -1062,7 +1062,7 @@ try {
 
 
 ; ==========================================================
-;    FRONTEND: TEMA, BOOTSOUND, OPENSHELL, THORIUM, STORE
+;    FRONTEND: TEMA, BOOTSOUND, OPENSHELL, THORIUM
 ; ==========================================================
 
 UpdateStep("Aplicando el tema visual WinSlim-Style®...")
@@ -1228,18 +1228,6 @@ if DirExist(thoriumDir) {
 
 
 
-; Instalación de Microsoft Store (WinSlim AppX Deployment)
-UpdateStep("Instalando Microsoft Store...")
-LogMsg("Store", "INFO", "Iniciando integración de la Tienda de Windows...")
-
-storeScript := components "\Store\Add-Store.cmd"
-if FileExist(storeScript) {
-    ; Ejecutamos el instalador y esperamos a que termine
-    storeExitCode := RunAdmin('cmd.exe /c "' storeScript '"')
-    LogMsg("Store", "OK", "Proceso de instalación finalizado con Status: " storeExitCode)
-} else {
-    LogMsg("Store", "ERROR", "CRÍTICO: No se encontró Add-Store.cmd en " storeScript)
-}
 
 
 ; ==========================================================
@@ -1544,18 +1532,6 @@ if FileExist(vlcPath) {
     LogMsg("VLC", "ERROR", "No se pudo asociar VLC porque no existe vlc.exe instalado.")
 }
 
-UpdateStep("Asignando el visor potente, optimizado y ultraligero JPEGView como visor de imágenes...")
-jpegViewPath := components '\Media\JPEGView\JPEGView.exe'
-if FileExist(jpegViewPath) {
-    imgExts := ["jpg","jpeg","png","bmp","tif","tiff","gif","webp"]
-    for _, ext in imgExts {
-        RunAdmin('assoc .' ext '=JPEGViewImageFile.' ext)
-        RunAdmin('ftype JPEGViewImageFile.' ext '="' jpegViewPath '" "%1"')
-        ; UserChoice requiere privilegios de TI para poder ser borrado (ahora usando el SID real)
-        RunTI('reg delete "HKU\' userSID '\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.' ext '\UserChoice" /f')
-        RunTI('reg delete "HKU\' userSID '\Software\Microsoft\Windows\Roaming\OpenWith\FileExts\.' ext '\UserChoice" /f')
-    }
-}
 
 ; ==========================================================
 ;   GADGETS 
