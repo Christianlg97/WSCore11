@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 41  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 40  ; nº real de fases hasta "Hemos terminado."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -888,11 +888,6 @@ RunAdmin('ipconfig /flushdns')
 
 
 
-
-; --- Desactivar escaneos programados Defender ---
-UpdateStep("Optimizando el antivirus Defender (Menor impacto en el rendimiento)...")
-RunTI('schtasks /Change /TN "\Microsoft\Windows\Windows Defender\Windows Defender Scheduled Scan" /Disable')
-RunTI('schtasks /Change /TN "\Microsoft\Windows\Windows Defender\Windows Defender Verification" /Disable')
 
 ; --- Limpieza de tareas programadas innecesarias (Integrado) ---
 UpdateStep("Limpiando tareas programadas innecesarias...")
