@@ -80,7 +80,7 @@
 	<EnableGlass value="1"/>
 	<GlassOverride value="1"/>
 	<GlassColor value="1052688"/>
-	<SkinW7 value="Fluent-Refresh_1.6b.2"/>
+	<SkinW7 value="Fluent-Metro"/>
 	<SkinVariationW7 value=""/>
 	<SkinOptionsW7>
 		<Line>DARK_MAIN=0</Line>
