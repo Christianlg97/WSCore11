@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 40  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 41  ; nº real de fases hasta "Hemos terminado."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -1065,7 +1065,7 @@ try {
 
 
 ; ==========================================================
-;    FRONTEND: TEMA, BOOTSOUND, OPENSHELL, THORIUM
+;    FRONTEND: TEMA, BOOTSOUND, OPENSHELL, THORIUM, STORE
 ; ==========================================================
 
 UpdateStep("Aplicando el tema visual WinSlim-Style®...")
@@ -1226,6 +1226,21 @@ UpdateStep("Limpiando paquetes de instalación de Thorium...")
 if DirExist(thoriumDir) {
     ; Usamos RunAdmin directamente para evitar recursividad innecesaria de CMD
     RunAdmin('del /f /q "' thoriumDir '\*.exe"')
+}
+
+
+
+; Instalación de Microsoft Store (WinSlim AppX Deployment)
+UpdateStep("Instalando Microsoft Store...")
+LogMsg("Store", "INFO", "Iniciando integración de la Tienda de Windows...")
+
+storeScript := components "\Store\Add-Store.cmd"
+if FileExist(storeScript) {
+    ; Ejecutamos el instalador y esperamos a que termine
+    storeExitCode := RunAdmin('cmd.exe /c "' storeScript '"')
+    LogMsg("Store", "OK", "Proceso de instalación finalizado con Status: " storeExitCode)
+} else {
+    LogMsg("Store", "ERROR", "CRÍTICO: No se encontró Add-Store.cmd en " storeScript)
 }
 
 
