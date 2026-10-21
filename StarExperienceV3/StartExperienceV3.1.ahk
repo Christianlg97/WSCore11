@@ -125,17 +125,10 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 42  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 41  ; nº real de fases hasta "Hemos terminado."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
-
-    if (desc = "Reiniciando...") {
-        StepText.Value := desc
-        LogMsg("UPDATE_STEP", "PHASE", "[" ProgressMaxSteps "/" ProgressMaxSteps "] " desc)
-        MyProgress.Value := 100
-        return
-    }
 
     if (desc != "") {
         StepText.Value := desc
@@ -900,78 +893,8 @@ RunTI("powershell -NoProfile -ExecutionPolicy Bypass -Command `"Get-NetAdapter -
 ; Limpiar caché DNS
 RunAdmin('ipconfig /flushdns')
 
-; --- Optimizando el antivirus Defender y Exploit Protection ---
-UpdateStep("Optimizando el antivirus Defender (Menor impacto en el rendimiento)...")
-RunTI('schtasks /Change /TN "\Microsoft\Windows\Windows Defender\Windows Defender Scheduled Scan" /Disable')
-RunTI('schtasks /Change /TN "\Microsoft\Windows\Windows Defender\Windows Defender Verification" /Disable')
 
-; ============================================================
-; WinSlim - Exploit Protection (OTA)
-; ============================================================
-; Desactiva 7 mitigaciones globales mediante PowerShell nativo.
-; Ejecución completamente oculta integrada en la fase de Defender.
-; Compatible con AutoHotkey v2 (32/64 bits).
-; ============================================================
 
-psDir := (A_Is64bitOS && A_PtrSize = 4)
-    ? "Sysnative"
-    : "System32"
-
-psExe := A_WinDir "\" psDir "\WindowsPowerShell\v1.0\powershell.exe"
-
-if !FileExist(psExe) {
-    WriteLog("ERROR: no se encontro Windows PowerShell.")
-} else {
-    ps := "$ErrorActionPreference='Stop'; "
-        . "try { "
-        . "Import-Module ProcessMitigations -ErrorAction Stop; "
-        . "Set-ProcessMitigation -System -Disable CFG,DEP,ForceRelocateImages,BottomUp,HighEntropy,SEHOP,TerminateOnError -ErrorAction Stop; "
-        . "exit 0 "
-        . "} catch { exit 1 }"
-
-    commandLine := '"' psExe '" -NoProfile -NonInteractive -WindowStyle Hidden -Command "' ps '"'
-
-    WriteLog("INICIO: aplicando las 7 mitigaciones globales en estado OFF.")
-
-    try {
-        exitCode := RunWait(commandLine, , "Hide")
-    } catch as err {
-        WriteLog("ERROR: fallo al iniciar PowerShell: " err.Message)
-        exitCode := 3
-    }
-
-    if (exitCode = 0) {
-        WriteLog("OK: configuracion aplicada; se recomienda reiniciar Windows.")
-    } else {
-        WriteLog("ERROR: PowerShell devolvio el codigo " exitCode
-            . ". Verificar privilegios y modulo ProcessMitigations.")
-    }
-}
-
-; ============================================================
-; Registro de eventos - Exploit Protection
-; ============================================================
-WriteLog(message) {
-    status := InStr(message, "OK") ? "OK" : (InStr(message, "ERROR") ? "ERROR" : "INFO")
-    LogMsg("ExploitProtection", status, message)
-
-    logPath := EnvGet("WS_OTA_LOG")
-    logLine := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
-        . " [WinSlim ExploitProtection] " message "`r`n"
-
-    if (logPath != "") {
-        try {
-            FileAppend(logLine, logPath, "UTF-8-RAW")
-            return
-        } catch {
-            ; Archivo bloqueado o no accesible
-        }
-    }
-
-    try {
-        FileAppend(logLine, "*")
-    }
-}
 
 
 ; --- Limpieza de tareas programadas innecesarias (Integrado) ---
@@ -1707,7 +1630,8 @@ UpdateStep("Hemos terminado.")
 LogMsg("FINISH", "OK", "=== INSTALACIÓN DE STAREXPERIENCE V3 FINALIZADA CON ÉXITO. REINICIANDO SISTEMA ===")
 Sleep 3000
 
-UpdateStep("Reiniciando...")
+StepText.Value := "Reiniciando..."
+MyProgress.Value := 100
 Sleep 1500
 
 RunAdmin('shutdown /r /t 0')
