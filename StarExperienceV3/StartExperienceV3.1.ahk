@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 42  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 41  ; nº real de fases hasta "Hemos terminado."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -1665,10 +1665,6 @@ RunAdmin('del /f /q "' components '\StartMenu\OpenShellSetup.msi"')
 RunAdmin('del /f /q "' components '\Bright\Bright.exe"')
 RunAdmin('del /q /s "' tempDir '\*"')
 RunAdmin('del /q /s "' sysRoot '\Temp\*"')
-
-; DISM - Limpieza y optimización de componentes del Kernel
-UpdateStep("Limpiando y optimizando componentes del Kernel... (DISM /StartComponentCleanup)")
-RunTI('dism /online /cleanup-image /startcomponentcleanup')
 
 ; Delivery Optimization
 RunAdmin('del /q /s "' sysRoot '\SoftwareDistribution\Download\*"')
