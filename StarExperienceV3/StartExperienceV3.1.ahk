@@ -886,14 +886,6 @@ RunTI("powershell -NoProfile -ExecutionPolicy Bypass -Command `"$adapters = Get-
 
 
 ; ------------------------------------------------------------------------
-; CONFIGURACIÓN GLOBAL DE DNS (GOOGLE DNS + CLOUDFLARE DNS)
-; ------------------------------------------------------------------------
-; Configura Servidor DNS preferido (8.8.8.8) y Servidor DNS alternativo (1.1.1.1)
-; en todos los adaptadores de red para acelerar la resolución y reducir la latencia.
-RunTI("powershell -NoProfile -ExecutionPolicy Bypass -Command `"Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object { try { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses @('8.8.8.8','1.1.1.1') -ErrorAction Stop } catch {} }`"")
-
-
-; ------------------------------------------------------------------------
 ; FINALIZACIÓN
 ; ------------------------------------------------------------------------
 
