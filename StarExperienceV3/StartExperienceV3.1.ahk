@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 41  ; nº real de fases hasta "Hemos terminado."
+ProgressMaxSteps := 40  ; fases reales hasta "Hemos terminado."; excluye "Reiniciando..."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -740,23 +740,6 @@ RunAdmin('powercfg -h off')
 RunTI('powercfg.exe /hibernate off')
 
 
-; --- Algoritmo de Auto PageFile ---
-UpdateStep("Optimizando archivo de paginación... (WinSlim BrainBoost® Engine)")
-pagefileVbs := components "\Hooks\AutoPageFile\AutoPageFile.vbs"
-if FileExist(pagefileVbs) {
-    exitCode := RunAdmin('wscript.exe "' pagefileVbs '"')
-    if (exitCode = 0)
-        LogMsg("AutoPageFile", "OK", "AutoPageFile.vbs ejecutado correctamente")
-    else
-        LogMsg("AutoPageFile", "ERROR", "AutoPageFile.vbs falló con código " exitCode)
-    
-    ; Establecer RUN en el registro para ejecutar AutoPageFile.vbs en cada arranque
-    RunAdmin('reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v "WinSlim_AutoPageFile" /t REG_SZ /d "wscript.exe \"' pagefileVbs '\"" /f')
-} else {
-    LogMsg("AutoPageFile", "ERROR", "CRÍTICO: AutoPageFile.vbs NO ENCONTRADO en " pagefileVbs)
-}
-Sleep(2500)
-
 ; --- Algoritmo dinámico de SvcHost Split ---
 UpdateStep("Optimizando el consumo de RAM de los procesos del sistema... (WinSlim BrainBoost® Engine)")
 
@@ -1100,15 +1083,19 @@ Loop 20 {
 }
 
 if FileExist(twinkleExe) {
-    ; Mejor HKCU Run que HKLM RunOnce para una app instalada en LocalAppData
+    ; Usar la entrada nativa de Electron para evitar dos lanzamientos al iniciar sesión.
     try {
+        twinkleRunKey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
         RegWrite(
             '"' twinkleExe '"',
             "REG_SZ",
-            "HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-            "TwinkleTray"
+            twinkleRunKey,
+            "electron.app.Twinkle Tray"
         )
-        LogMsg("TwinkleTray", "OK", "Twinkle Tray configurado en inicio de usuario: " twinkleExe)
+        ; Migrar instalaciones anteriores después de asegurar la entrada nativa.
+        if (RegRead(twinkleRunKey, "TwinkleTray", "") != "")
+            RegDelete(twinkleRunKey, "TwinkleTray")
+        LogMsg("TwinkleTray", "OK", "Twinkle Tray configurado con una única entrada nativa de inicio: " twinkleExe)
     } catch as e {
         LogMsg("TwinkleTray", "ERROR", "No se pudo escribir el inicio de Twinkle Tray: " e.Message)
     }
