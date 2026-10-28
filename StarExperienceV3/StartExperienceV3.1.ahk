@@ -851,7 +851,7 @@ RunAdmin('reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\
 
 ; Evita que Windows muestre la ventana de detección/configuración al conectar
 ; una red nueva. No modifica el rendimiento ni la pila de red.
-RunTI('reg add "HKLM\System\CurrentControlSet\Control\Network" /v "NewNetworkWindowOff" /t REG_DWORD /d 1 /f')
+RunTI('reg add "HKLM\System\CurrentControlSet\Control\Network\NewNetworkWindowOff" /f')
 
 
 ; ------------------------------------------------------------------------
