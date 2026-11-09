@@ -12,6 +12,11 @@ Se conserva la nomenclatura existente `R1.5 / P… / Rev.…`. Las versiones de 
 
 ### Fixed
 
+### Removed
+
+- StartExperience deja de instalar QuickLook: se elimina su fase (y su acceso directo en Inicio) y `ProgressMaxSteps` pasa de 40 a 39.
+- Se elimina `WSCore/Components/QuickLook/` (`QuickLook.msi` y `QuickLook.lnk`).
+
 ## [R1.5-P-2.1.3-Rev.53] - 2026-09-12
 
 ### Internal

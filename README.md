@@ -118,7 +118,7 @@ En red, el comentario AHK indica que no fuerza ECN, pero el REG escribe `EcnCapa
 
 ### Componentes e integraciones
 
-StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET Desktop Runtime 8/9/10, DirectX y Java, además de Thorium, Twinkle Tray, Lightshot, QuickLook, Open-Shell, VLC y gadgets. Store se provisiona mediante [Add-Store.cmd](WSCore_DEV/WSCore/Components/Store/Add-Store.cmd) y paquetes AppX locales.
+StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET Desktop Runtime 8/9/10, DirectX y Java, además de Thorium, Twinkle Tray, Lightshot, Open-Shell, VLC y gadgets. Store se provisiona mediante [Add-Store.cmd](WSCore_DEV/WSCore/Components/Store/Add-Store.cmd) y paquetes AppX locales.
 
 - **StorageLinker:** genera un monitor PowerShell residente que revisa unidades cada cinco segundos y mantiene accesos directos en el escritorio; crea una tarea de inicio de sesión.
 - **EXEfinder:** recorre unidades disponibles distintas de C: y crea accesos a ejecutables. No es un sustituto del índice de Windows Search.
@@ -184,7 +184,7 @@ Los binarios incluidos no deben confundirse con código propio ni con componente
 | Runtimes Microsoft y Java | `Dependencies` | Instalación de dependencias; también hay paquetes presentes sin llamada directa, como WebViewRuntime. |
 | Thorium | `Components/Browser` | Instaladores por conjunto de instrucciones. |
 | Open-Shell | `Components/StartMenu` | Menú Inicio y perfil XML. |
-| Twinkle Tray, Lightshot y QuickLook | `Components/Bright`, `ScreenShot`, `QuickLook` | Brillo, capturas y previsualización. |
+| Twinkle Tray y Lightshot | `Components/Bright`, `ScreenShot` | Brillo y capturas. |
 | VLC | `Components/Media/vlc/VlcInstall.exe` | Instalador; el reproductor final se busca en `Program Files\VideoLAN\VLC`. |
 | Paquetes Microsoft Store | `Components/Store` | Provisionamiento y registro AppX, con XML asociados. |
 | 3DP Chip y Geek Uninstaller | `Components/Drivers`, `Uninstaller` | Herramientas auxiliares incluidas; identidad obtenida de metadatos de los EXE. |
@@ -217,7 +217,7 @@ El código actual prevalece sobre comentarios y documentación anterior. Para co
 
 - Las copias de `StartExperienceV3.exe` en `StarExperienceV3` y `WSCore_DEV/WSCore` tienen SHA-256 distintos. No hay garantía de correspondencia entre ambas ni de que representen exactamente el AHK actual.
 - Se referencia `Components/Media/JPEGView/JPEGView.exe`, pero el archivo no está presente; las asociaciones se omiten si falta.
-- EXEfinder y parte de QuickLook usan rutas de `C:\Users\Administrador`; varios hooks fijan `C:\WSCore`. La portabilidad a otros perfiles/unidades es limitada.
+- EXEfinder usa rutas de `C:\Users\Administrador`; varios hooks fijan `C:\WSCore`. La portabilidad a otros perfiles/unidades es limitada.
 - No existe rollback general ni recuperación transaccional ante una fase fallida; algunos scripts omiten errores o imprimen éxito sin comprobar todo el resultado.
 - No se aporta una receta completa de reconstrucción de la imagen base, fuentes de todos los EXE ni una matriz de compatibilidad validada.
 

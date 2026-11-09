@@ -119,14 +119,14 @@ Detalles que forman parte del contrato:
 
 ### Fases actuales
 
-`ProgressMaxSteps := 40`. Hay 40 llamadas normales hasta `Hemos terminado.` y una llamada especial a `Reiniciando...` que no incrementa el contador.
+`ProgressMaxSteps := 39`. Hay 39 llamadas normales hasta `Hemos terminado.` y una llamada especial a `Reiniciando...` que no incrementa el contador.
 
 Las fases se agrupan así:
 
 1. **Sistema:** importar REG, BCD/timers, hipervisor, plan de energía, perfil Default y usuario actual.
 2. **UX y políticas:** barra de tareas, búsqueda/telemetría, hibernación, SvcHost split, red, Defender y tareas programadas.
 3. **Runtimes:** .NET Framework 4.8.1/3.5, Visual C++ x86/x64, .NET Desktop Runtime 8/9/10, DirectX y Java.
-4. **Aplicaciones:** Twinkle Tray, tema/sonido, Thorium, Store, Lightshot, QuickLook, Open-Shell, USBLinker, EXEfinder, VLC y gadgets.
+4. **Aplicaciones:** Twinkle Tray, tema/sonido, Thorium, Store, Lightshot, Open-Shell, USBLinker, EXEfinder, VLC y gadgets.
 5. **Cierre:** reaplicar REG, limpiar instaladores/temporales/logs, registrar autoborrado y reiniciar.
 
 El REG se importa varias veces y puede sobrescribir valores escritos antes por AHK. Para entender el valor final hay que leer la secuencia completa; por ejemplo, AHK escribe `VisualFXSetting=2`, mientras el REG contiene `VisualFXSetting=3` y se vuelve a importar después.
@@ -138,7 +138,7 @@ No ejecutar StartExperience directamente desde el árbol de desarrollo. Durante 
 - borrar `WSCore/Dependencies`;
 - borrar los instaladores de Thorium;
 - borrar toda la carpeta `Components/Store`;
-- borrar instaladores de Bright, QuickLook, Open-Shell, VLC y gadgets;
+- borrar instaladores de Bright, Open-Shell, VLC y gadgets;
 - vaciar temporales, caché de Windows Update y logs de Windows/Panther;
 - eliminar su propio EXE tras el reinicio.
 
@@ -154,7 +154,6 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 | `Gadgets/` | MSI de gadgets clásicos; lo instala y borra StartExperience. |
 | `Media/` | Sonido de inicio y VLC. |
 | `PowerPlan/` | `WinSlimBoost.pow`, importado bajo GUID fijo. |
-| `QuickLook/` | MSI y shortcut; el AHK instala, añade Startup y borra el MSI. |
 | `ScreenShot/` | Instalador de Lightshot. |
 | `StartMenu/` | Open-Shell, perfil XML, skins y recursos. |
 | `Store/` | AppX/AppxBundle, licencias y `Add-Store.cmd`; la carpeta completa se borra al final. |
@@ -317,14 +316,14 @@ Estas diferencias deben resolverse o mantenerse visibles; no deben ocultarse en 
 
 - El README todavía enlaza `WSCore_DEV/WSCore`; la ruta real es `WSCore/`.
 - El build efectivo declarado en el REG es `R1.6 - P-2.3.1_251026_Rev.74`; README y changelog muestran identificadores diferentes.
-- El README habla de 44/46 pasos; el AHK actual implementa 40 fases más el mensaje especial de reinicio.
+- El README habla de 44/46 pasos; el AHK actual implementa 39 fases más el mensaje especial de reinicio.
 - La documentación dice que se configuran 227 servicios, pero el AHK y el REG actuales no contienen esa tabla de inicio de servicios.
 - La documentación antigua da `C:\WSCore\StarExperienceV3_LOG.txt`; la ruta real es `C:\WSCore\Logs\StarExperience_Log.txt`.
 - El README describe `DISM /ResetBase`; el AHK actual no contiene esa llamada.
 - Los dos EXE de StartExperience tienen hashes y versiones distintos.
 - `PreOOBE.cmd` tiene dos copias activamente mantenidas; hoy son idénticas.
 - El AHK conserva fallbacks a `WSCore(Dev)` y `WSCore_DEV` que no existen en este árbol.
-- QuickLook fija `C:\Users\Administrador\...\Startup`, y EXEfinder fija el mismo perfil base; limitan la portabilidad.
+- EXEfinder fija el perfil base `C:\Users\Administrador`; limita la portabilidad.
 - `Hooks/AutoPageFile/` está vacío y no existe una fase activa de AutoPageFile.
 
 ## 13. Reglas para futuros agentes

@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 40  ; fases reales hasta "Hemos terminado."; excluye "Reiniciando..."
+ProgressMaxSteps := 39  ; fases reales hasta "Hemos terminado."; excluye "Reiniciando..."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -1336,77 +1336,6 @@ if FileExist(lightshotInstaller) {
     }
 } else {
     LogMsg("Lightshot", "ERROR", "CRÍTICO: Instalador de Lightshot NO ENCONTRADO en " lightshotInstaller)
-}
-
-
-; ==========================================================
-;   INSTALACIÓN DE QUICKLOOK (Vista previa rápida)
-; ==========================================================
-UpdateStep("Instalando la herramienta de vista previa rápida (QuickLook)...")
-
-quicklookDir := components "\QuickLook"
-
-; Fallback para entorno de desarrollo (DEV)
-if !DirExist(quicklookDir) {
-    sourceQuickLook := A_ScriptDir "\..\..\WSCore(Dev)\WSCore\Components\QuickLook"
-    if DirExist(sourceQuickLook)
-        quicklookDir := sourceQuickLook
-    else {
-        sourceQuickLook := A_ScriptDir "\..\WSCore_DEV\WSCore\Components\QuickLook"
-        if DirExist(sourceQuickLook)
-            quicklookDir := sourceQuickLook
-    }
-}
-
-quicklookInstaller := quicklookDir "\QuickLook.msi"
-
-if FileExist(quicklookInstaller) {
-    exitCode := RunAdmin('msiexec /i "' quicklookInstaller '" /qn /norestart')
-
-    if (exitCode = 0 || exitCode = 3010) {
-        LogMsg("QuickLook", "OK", "QuickLook instalado correctamente.")
-
-        ; Limpieza de acceso directo en el escritorio (Precisión WinSlim)
-        Sleep 3000 ; Dar margen por si el instalador lo crea asíncronamente
-        if FileExist(A_DesktopCommon "\QuickLook.lnk")
-            FileDelete(A_DesktopCommon "\QuickLook.lnk")
-        if FileExist(A_Desktop "\QuickLook.lnk")
-            FileDelete(A_Desktop "\QuickLook.lnk")
-
-        ; Copiar acceso directo a la carpeta de Inicio (Startup) de Administrador
-        quicklookShortcut := quicklookDir "\QuickLook.lnk"
-        if FileExist(quicklookShortcut) {
-            startupFolder := "C:\Users\Administrador\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
-            if !DirExist(startupFolder) {
-                try {
-                    DirCreate(startupFolder)
-                } catch {
-                    startupFolder := A_Startup
-                }
-            }
-            try {
-                FileCopy(quicklookShortcut, startupFolder "\QuickLook.lnk", true)
-                LogMsg("QuickLook", "OK", "Acceso directo QuickLook copiado a Inicio (Startup).")
-            } catch as e {
-                LogMsg("QuickLook", "ERROR", "No se pudo copiar el acceso directo QuickLook a Inicio (Startup): " e.Message)
-            }
-        } else {
-            LogMsg("QuickLook", "WARN", "No se encontró el acceso directo QuickLook.lnk en " quicklookShortcut)
-        }
-
-        ; Borrar el instalador de dentro de su carpeta
-        try {
-            FileDelete(quicklookInstaller)
-            LogMsg("QuickLook", "OK", "Instalador de QuickLook eliminado.")
-        } catch as e {
-            RunAdmin('del /f /q "' quicklookInstaller '"')
-            LogMsg("QuickLook", "INFO", "Eliminación alternativa de QuickLook.msi ejecutada.")
-        }
-    } else {
-        LogMsg("QuickLook", "ERROR", "QuickLook finalizó con código " exitCode)
-    }
-} else {
-    LogMsg("QuickLook", "ERROR", "CRÍTICO: Instalador de QuickLook NO ENCONTRADO en " quicklookInstaller)
 }
 
 
