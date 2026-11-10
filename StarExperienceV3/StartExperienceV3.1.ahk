@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 39  ; fases reales hasta "Hemos terminado."; excluye "Reiniciando..."
+ProgressMaxSteps := 40  ; fases reales hasta "Hemos terminado."; excluye "Reiniciando..."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -755,6 +755,39 @@ if FileExist(svcHostSplitCmd) {
     }
 } else {
     LogMsg("SvcHostSplit", "ERROR", "CRÍTICO: SvcHostSplit.cmd NO ENCONTRADO en " svcHostSplitCmd)
+}
+
+
+; ========================================================================
+; --- WinSlim - Services Startup Optimization (Windows 10 / 11) ---
+; Start: 3 = Manual | 4 = Deshabilitado
+; Solo se modifica el servicio si ya existe, para no crear claves huérfanas
+; en Services cuando el componente no está presente en la imagen.
+; Los cambios surten efecto tras el reinicio final.
+; ========================================================================
+UpdateStep("Optimizando servicios del sistema... (WinSlim BrainBoost® Engine)")
+
+servicesStartup := [
+    ["CscService",   4, "Offline Files"],
+    ["DiagTrack",    4, "Connected User Experiences and Telemetry"],
+    ["MapsBroker",   3, "Downloaded Maps Manager"],
+    ["StorSvc",      3, "Storage Service"],
+    ["SharedAccess", 4, "Internet Connection Sharing (ICS)"],
+    ["whesvc",       4, "Windows Health and Optimized Experiences"],
+    ["WSearch",      4, "Windows Search"]
+]
+
+for _, svc in servicesStartup {
+    svcKey := "HKLM\SYSTEM\CurrentControlSet\Services\" svc[1]
+
+    if (RegRead(svcKey, "Start", "") = "") {
+        LogMsg("Services", "SKIP", svc[1] " (" svc[3] ") no existe en este sistema.")
+        continue
+    }
+
+    exitCode := RunTI('reg add "' svcKey '" /v Start /t REG_DWORD /d ' svc[2] ' /f')
+    modeStr := (svc[2] = 4) ? "Deshabilitado" : "Manual"
+    LogMsg("Services", (exitCode = 0) ? "OK" : "ERROR", svc[1] " (" svc[3] ") -> " modeStr)
 }
 
 
