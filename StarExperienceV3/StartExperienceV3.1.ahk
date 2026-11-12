@@ -1381,7 +1381,7 @@ cmdPath := components "\StartMenu\OpenShellInstall.cmd"
 msiPath := components "\StartMenu\OpenShellSetup.msi"
 
 if FileExist(cmdPath) {
-    ; Ejecutamos el archivo CMD que se encarga de matar explorer, instalar y aplicar configuración
+    ; Ejecutamos el archivo CMD que se encarga de matar explorer e instalar en silencio (el perfil ya viene incluido en el paquete)
     exitCode := RunAdmin('cmd.exe /c "' cmdPath '"')
     if (exitCode != 0)
         LogMsg("OpenShell", "ERROR", "Instalación de OpenShell falló con código " exitCode)

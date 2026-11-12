@@ -23,9 +23,6 @@ timeout /t 1 /nobreak >nul
 :: === Instalar sólo el menú de inicio de OpenShell en ruta personalizada de WinSlim
 start /wait msiexec /i "%SystemDrive%\WSCore\Components\StartMenu\OpenShellSetup.msi" /qn ADDLOCAL=StartMenu APPLICATIONFOLDER="%SystemDrive%\WSCore\Components\StartMenu" ALLUSERS=1 /norestart
 
-:: === Importar perfil visual desde XML
-"%SystemDrive%\WSCore\Components\StartMenu\StartMenu.exe" -xml "%SystemDrive%\WSCore\Components\StartMenu\Settings.xml"
-
 :: === Copiar accesos directos anclados
 if not exist "%AppData%\OpenShell\Pinned" mkdir "%AppData%\OpenShell\Pinned"
 xcopy "%SystemDrive%\WSCore\Components\Hooks\Shortcuts\*.lnk" "%AppData%\OpenShell\Pinned\" /Y /I >nul 2>&1
