@@ -679,8 +679,6 @@ RunTI('bcdedit /deletevalue useplatformtick 2>nul')
 RunTI('bcdedit /deletevalue tscsyncpolicy 2>nul')
 RunTI('bcdedit /deletevalue disabledynamictick 2>nul')
 RunTI('bcdedit /set hypervisorlaunchtype off 2>nul')
-RunTI('bcdedit /set disabledynamictick yes 2>nul')
-RunTI('bcdedit /set nointegritychecks yes 2>nul')
 
 ; --- Power plan WinSlim Boost ---
 UpdateStep("Activando plan de energía WinSlim Boost®...")
