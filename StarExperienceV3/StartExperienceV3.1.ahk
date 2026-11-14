@@ -680,6 +680,22 @@ RunTI('bcdedit /deletevalue tscsyncpolicy 2>nul')
 RunTI('bcdedit /deletevalue disabledynamictick 2>nul')
 RunTI('bcdedit /set hypervisorlaunchtype off 2>nul')
 
+; --- Resolución del temporizador del kernel fija a 1 ms ---
+; TimerResolution.vbs compila su ayudante residente, registra la tarea SYSTEM
+; "WinSlim_TimerResolution" (arranque + inicio de sesión) y la inicia ya.
+; Kernel OverBoost® (Toolbox) puede bajarla a 0,5 ms; al desactivarlo vuelve a 1 ms.
+timerResVbs := components "\Hooks\TimerResolution\TimerResolution.vbs"
+if FileExist(timerResVbs) {
+    exitCode := RunAdmin('wscript.exe //B //NoLogo "' timerResVbs '" /install')
+    if (exitCode = 0) {
+        LogMsg("TimerResolution", "OK", "Resolución del temporizador fijada a 1 ms y tarea de arranque registrada.")
+    } else {
+        LogMsg("TimerResolution", "ERROR", "TimerResolution.vbs falló con código " exitCode " (ver Logs\TimerResolution_Log.txt)")
+    }
+} else {
+    LogMsg("TimerResolution", "ERROR", "CRÍTICO: TimerResolution.vbs NO ENCONTRADO en " timerResVbs)
+}
+
 ; --- Power plan WinSlim Boost ---
 UpdateStep("Activando plan de energía WinSlim Boost®...")
 RunTI('powercfg -setactive e9a42b02-d5df-448d-aa00-03f14749eb61')

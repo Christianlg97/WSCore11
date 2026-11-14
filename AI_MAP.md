@@ -123,7 +123,7 @@ Detalles que forman parte del contrato:
 
 Las fases se agrupan así:
 
-1. **Sistema:** importar REG, BCD/timers, hipervisor, plan de energía, perfil Default y usuario actual.
+1. **Sistema:** importar REG, BCD/timers, servicio de resolución del temporizador a 1 ms (`Hooks/TimerResolution`), hipervisor, plan de energía, perfil Default y usuario actual.
 2. **UX y políticas:** barra de tareas, búsqueda/telemetría, hibernación, SvcHost split, red, Defender y tareas programadas.
 3. **Runtimes:** .NET Framework 4.8.1/3.5, Visual C++ x86/x64, .NET Desktop Runtime 8/9/10, DirectX y Java.
 4. **Aplicaciones:** Twinkle Tray, tema/sonido, Thorium, Store, Lightshot, Open-Shell, USBLinker, EXEfinder, VLC y gadgets.
@@ -174,6 +174,7 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 | `EXEfinder/` | Recorre unidades distintas de C: y crea accesos a EXE. |
 | `SvcHostSplit/` | Calcula `SvcHostSplitThresholdInKB` desde la RAM instalada. |
 | `StartupSoundHook/` | Reproduce `BootSound.wav` al inicio. |
+| `TimerResolution/` | `TimerResolution.vbs /install` (lo llama StartExperience) compila con el `csc.exe` de .NET 4.x el ayudante `WinSlimTimerResolution.exe`, restringe los permisos de la carpeta y registra la tarea SYSTEM `WinSlim_TimerResolution` (arranque + inicio de sesión) que mantiene la resolución del temporizador a 1 ms. Modos: `/boot`, `/ensure`, `/status`, `/uninstall`. Log: `Logs\TimerResolution_Log.txt`. |
 | `ForceLocks/` | Bloqueo de Cross-Device Resume. |
 | `DefenderControl/` | Binarios ON/OFF de Defender. |
 | `WinSlimToolbox/` | Acciones VBS de permisos, limpieza, hardware, Defender, hipervisor, timer y formateo. |
