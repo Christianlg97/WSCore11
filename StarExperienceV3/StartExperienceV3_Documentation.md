@@ -45,6 +45,7 @@ Tras múltiples fases de depuración, la instalación de OpenShell se ha delegad
 ### 💾 Optimización del Sistema (BCD & Power)
 - **Temporizadores TSC/Boot**: Desativa `disabledynamictick` y `useplatformclock` para minimizar la latencia del sistema.
 - **WinSlim Boost**: Importación y activación forzada de un plan de energía optimizado para alto rendimiento.
+- **SmartPageFile (G1+)**: Fase "Optimizando archivo de paginación", tras desactivar la hibernación. Ejecuta `Hooks\AutoPageFile\WinSlim_SmartPageFile.vbs` (sin argumentos) para fijar `C:\pagefile.sys` a un tamaño fijo calculado e instalar la tarea Adaptive Boot. Se aplica con el reinicio final; diagnóstico en `%ProgramData%\WinSlim\SmartPageFile\`.
 
 ### 🧩 Dependencias y Software
 - **AIO Runtimes**: Instalación silenciosa de .NET Framework 4.8.1, Visual C++ Redistributables (2005-2022), DirectX y Java.

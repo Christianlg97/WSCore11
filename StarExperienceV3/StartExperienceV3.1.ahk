@@ -125,7 +125,7 @@ RunAdmin(cmd) {
 
 
 ProgressStep := 0
-ProgressMaxSteps := 40  ; fases reales hasta "Hemos terminado."; excluye "Reiniciando..."
+ProgressMaxSteps := 41  ; fases reales hasta "Hemos terminado."; excluye "Reiniciando..."
 
 UpdateStep(desc := "") {
     global ProgressStep, ProgressMaxSteps, MyProgress, StepText
@@ -752,6 +752,38 @@ RunTI('reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search" /v Allo
 UpdateStep("Desactivando hibernación y arranque rápido (mejora la estabilidad del sistema)...")
 RunAdmin('powercfg -h off')
 RunTI('powercfg.exe /hibernate off')
+
+; --- Archivo de paginación inteligente (WinSlim SmartPageFile G1+) ---
+; Sin argumentos: fija C:\pagefile.sys a un tamaño fijo calculado según RAM/disco/volcado
+; e instala Adaptive Boot (tarea ONSTART SYSTEM "\WinSlim\SmartPageFile Adaptive Boot").
+; Va después de desactivar la hibernación para contar con el espacio liberado por hiberfil.sys.
+; No reinicia: el cambio se aplica con el reinicio final. Diagnóstico en %ProgramData%\WinSlim\SmartPageFile\
+UpdateStep("Optimizando archivo de paginación... (WinSlim BrainBoost® Engine)")
+
+smartPageFileVbs := components "\Hooks\AutoPageFile\WinSlim_SmartPageFile.vbs"
+
+if FileExist(smartPageFileVbs) {
+    exitCode := RunAdmin('wscript.exe //B //NoLogo "' smartPageFileVbs '"')
+
+    switch exitCode {
+        case 0:
+            LogMsg("SmartPageFile", "OK", "Archivo de paginación verificado; no requiere cambios.")
+        case 10:
+            LogMsg("SmartPageFile", "OK", "Archivo de paginación configurado (se aplica en el reinicio) o ya estaba correcto.")
+        case 30:
+            LogMsg("SmartPageFile", "INFO", "Abstención segura: no se modificó el archivo de paginación (ver %ProgramData%\WinSlim\SmartPageFile).")
+        case 40:
+            LogMsg("SmartPageFile", "WARN", "Configuración ocupada o cambiada durante la ejecución; no se aplicaron cambios.")
+        case 50:
+            LogMsg("SmartPageFile", "ERROR", "Fallo al aplicar; se revirtió la configuración anterior.")
+        case 51:
+            LogMsg("SmartPageFile", "ERROR", "CRÍTICO: fallo con recuperación pendiente (ver %ProgramData%\WinSlim\SmartPageFile).")
+        default:
+            LogMsg("SmartPageFile", "ERROR", "WinSlim_SmartPageFile.vbs falló con código " exitCode)
+    }
+} else {
+    LogMsg("SmartPageFile", "ERROR", "CRÍTICO: WinSlim_SmartPageFile.vbs NO ENCONTRADO en " smartPageFileVbs)
+}
 
 
 ; --- Algoritmo dinámico de SvcHost Split ---
