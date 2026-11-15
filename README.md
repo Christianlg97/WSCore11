@@ -107,7 +107,7 @@ Las referencias principales son el [orquestador AHK](StarExperienceV3/StartExper
 | **Scheduler / MMCSS** | `Win32PrioritySeparation=0x26`; perfil multimedia `Games` con prioridad 7 y categoría `Medium`; `SystemResponsiveness=10`, `NetworkThrottlingIndex=0xFFFFFFFF` y `NoLazyMode=1`. |
 | **Red** | Auto-Tuning normal, heurísticas desactivadas, Fast Open/fallback y RSS/RSC/checksum offload. Intenta desactivar EEE si el controlador expone `*EEE`; deshabilita únicamente `ms_implat` en adaptadores físicos no deshabilitados. |
 | **Energía y memoria** | Importa y activa `WinSlimBoost.pow`; desactiva hibernación, Fast Startup y Power Throttling. AutoPageFile fija un archivo de paginación según RAM, entre 8 y 32 GiB, y se registra en Run. SvcHostSplit calcula el umbral según RAM. |
-| **Boot y temporizadores** | Elimina overrides de reloj/TSC y termina estableciendo `hypervisorlaunchtype off` y `disabledynamictick yes`. La solicitud de 0,5 ms es una herramienta opcional de Toolbox, no una fase permanente de instalación. |
+| **Boot y temporizadores** | Elimina overrides de reloj/TSC y termina estableciendo `hypervisorlaunchtype off` y `disabledynamictick yes`. La solicitud de 1 ms es una herramienta opcional de Toolbox, no una fase permanente de instalación. |
 | **Gráficos** | Solicita HAGS (`HwSchMode=2`), ajustes de presentación/VRR y Auto HDR desactivado. El REG actual incluye `DisableMultiplaneOverlay=1` y `OverlayTestMode=5`, dirigidos a desactivar MPO. |
 | **Interfaz y aplicaciones** | Tema SlimBlack, Open-Shell, preferencias de Explorer, ajustes de Game Bar/captura, políticas de privacidad y menús de WinSlim Toolbox. Incluye una excepción de segundo plano para Xbox Accessories. |
 | **Actualizaciones** | Desactiva actualización automática y tareas de escaneo, mantiene `wuauserv` manual y ofrece WinSlim Update como aplicación separada. No equivale al funcionamiento predeterminado de Windows Update. |
@@ -123,7 +123,7 @@ StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET D
 - **StorageLinker:** genera un monitor PowerShell residente que revisa unidades cada cinco segundos y mantiene accesos directos en el escritorio; crea una tarea de inicio de sesión.
 - **EXEfinder:** recorre unidades disponibles distintas de C: y crea accesos a ejecutables. No es un sustituto del índice de Windows Search.
 - **Toolbox:** ofrece acciones manuales para cachés, RAM, permisos, archivos bloqueados, formateo, dispositivos, hipervisor y Defender. Incluye consulta de archivos en VirusTotal por SHA-256.
-- **KernelTimerBoost:** solicita 0,5 ms mediante `NtSetTimerResolution` y mantiene PowerShell residente; tiene interruptor OFF. La solicitud no demuestra la resolución efectiva ni una mejora medible.
+- **KernelTimerBoost:** solicita 1 ms mediante `NtSetTimerResolution` y mantiene PowerShell residente; tiene interruptor OFF. La solicitud no demuestra la resolución efectiva ni una mejora medible.
 - **WinSlim Update, WinSlim Center y TaskSniper:** hay ejecutables, pero no sus fuentes completas en este árbol. No se atribuyen funciones internas basándose únicamente en su nombre o interfaz documentada.
 
 ## Despliegue
