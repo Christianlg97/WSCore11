@@ -30,6 +30,11 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ^
  -Command "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) { Add-MpPreference -ExclusionPath 'C:\WSCore\Components\Hooks\DefenderControl\DefenderOFF.exe' -ErrorAction SilentlyContinue }" ^
  >nul 2>&1
 
+:: Exclusión específica de DefenderON.exe
+powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ^
+ -Command "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) { Add-MpPreference -ExclusionPath 'C:\WSCore\Components\Hooks\DefenderControl\DefenderON.exe' -ErrorAction SilentlyContinue }" ^
+ >nul 2>&1
+
 :: Evitar ventana de descubrimiento y usar categoría privada por defecto
 reg add "HKLM\SYSTEM\CurrentControlSet\Control\Network" ^
  /v "NewNetworkWindowOff" /t REG_DWORD /d 1 /f ^
