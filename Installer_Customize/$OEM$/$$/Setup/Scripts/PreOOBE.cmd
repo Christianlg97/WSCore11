@@ -30,10 +30,11 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ^
  -Command "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) { Add-MpPreference -ExclusionPath 'C:\WSCore\Components\Hooks\DefenderControl\DefenderOFF.exe' -ErrorAction SilentlyContinue }" ^
  >nul 2>&1
 
-:: Exclusión específica de DefenderON.exe
-powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ^
- -Command "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) { Add-MpPreference -ExclusionPath 'C:\WSCore\Components\Hooks\DefenderControl\DefenderON.exe' -ErrorAction SilentlyContinue }" ^
- >nul 2>&1
+:: Deshabilitar User Choice Protection Driver (UCPD)
+sc.exe config UCPD start= disabled >nul 2>&1
+
+:: Impedir la reactivacion automatica de UCPD
+schtasks.exe /Change /TN "\Microsoft\Windows\AppxDeploymentClient\UCPD velocity" /Disable >nul 2>&1
 
 :: Evitar ventana de descubrimiento y usar categoría privada por defecto
 reg add "HKLM\SYSTEM\CurrentControlSet\Control\Network" ^
