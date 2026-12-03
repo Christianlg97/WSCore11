@@ -2,7 +2,7 @@
 <#
 Run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\USBLinker\Test-USBLinker.ps1
 Lives outside WSCore so it never ships in the image.
-The installer is parsed as data. Only monitor functions are loaded. All shortcut
+The installer is parsed as data. Only functions under test are loaded. All shortcut
 and manifest writes are confined to a fresh directory under %TEMP%, away from
 synchronized folders that inject desktop.ini files or hold file locks.
 No scheduled task, process, registry, or real Desktop is changed.
@@ -467,6 +467,22 @@ try {
         foreach ($call in $unregisterCalls) {
             Assert-True ($call.Extent.Text -match '-SourceIdentifier\s+\$sourceId') 'Event cleanup must target only the monitor subscription.'
         }
+    }
+    Invoke-Test 'A scheduler launch rejection is reported before waiting for a process' {
+        $startSessions = $installerAst.EndBlock.Statements | Where-Object {
+            $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq 'Start-USBLinkerSessions'
+        }
+        . ([scriptblock]::Create($startSessions.Extent.Text))
+        function Get-CimInstance { [pscustomobject]@{ SessionId = 1 } }
+        function Invoke-CimMethod { [pscustomobject]@{ ReturnValue = 0; Sid = 'S-1-5-21-1' } }
+        function Get-USBLinkerProcess { throw 'Polling should not start after a rejected launch.' }
+        $messages = New-Object 'System.Collections.Generic.List[string]'
+        function Write-InstallLog($Status, $Message) { $messages.Add($Message) }
+        $task = [pscustomobject]@{}
+        $task | Add-Member -MemberType ScriptMethod -Name RunEx -Value { throw 'Injected launch rejection.' }
+
+        Assert-Equal 'LaunchFailed' (Start-USBLinkerSessions $task 'native') 'A rejected start must let the installer try its fallback.'
+        Assert-True (($messages -join ' ') -match 'Injected launch rejection') 'The underlying error must be logged.'
     }
 
     if ($script:TestFailures.Count -gt 0) {

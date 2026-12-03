@@ -68,6 +68,7 @@ Detalles que forman parte del contrato:
 ├── CHANGELOG.md                 # Historial y sección Unreleased
 ├── WinSlimLauncher/             # Windows Setup, specialize y pre-OOBE
 ├── StarExperienceV3/            # Fuente AHK, documentación, icono y EXE de desarrollo
+├── USBLinker/                   # Fuente C# y script de compilación de USBLinker.exe
 ├── WSCore/                      # Payload que se convierte en C:\WSCore
 │   ├── StartExperienceV3.exe    # Orquestador desplegado
 │   ├── Dependencies/            # Runtimes/DirectX; se consume durante la instalación
@@ -102,8 +103,12 @@ Detalles que forman parte del contrato:
 | `StarExperienceV3/StartExperienceV3.1.ahk` | Fuente principal | AutoHotkey v2, GUI GDI+, logging y secuencia de instalación. |
 | `WSCore/StartExperienceV3.exe` | Ejecutable desplegado | Es el artefacto que usa el flujo real. |
 | `WSCore/Components/Hooks/REGops/Reg-ops.reg` | Configuración central | UX, privacidad, seguridad, scheduler, GPU, red, energía, update y menús Toolbox. |
-| `WSCore/Components/Hooks/USBLinker/StorageLinker_Install.ps1` | Fuente/instalador de USBLinker | Genera monitor y launcher, registra tarea y se autoborra salvo `-KeepInstaller`. |
-| `Tests/USBLinker/Test-USBLinker.ps1` | Suite aislada | Analiza el instalador como datos y prueba el monitor sin tocar escritorio/tareas reales. |
+| `WSCore/Components/Hooks/USBLinker/StorageLinker_Install.ps1` | Instalador de USBLinker | Instala `USBLinker.exe` o, si no arranca, el monitor PowerShell embebido; registra tarea y se autoborra salvo `-KeepInstaller`. |
+| `WSCore/Components/Hooks/USBLinker/USBLinker.exe` | Monitor nativo desplegado | Artefacto compilado y versionado; no editar a mano. |
+| `USBLinker/USBLinker.cs` | Fuente del monitor nativo | C# 5 para el compilador incluido en .NET Framework 4.x. |
+| `USBLinker/Build-USBLinker.ps1` | Compilación | Genera `USBLinker.exe` en el payload con el `csc.exe` de Windows. |
+| `Tests/USBLinker/Test-USBLinker.ps1` | Suite aislada | Analiza el instalador como datos y prueba el monitor PowerShell sin tocar escritorio/tareas reales. |
+| `Tests/USBLinker/Test-USBLinkerNative.ps1` | Suite aislada | Compila la fuente C# en memoria y prueba el monitor nativo, su compatibilidad con el PowerShell y el binario versionado. |
 | `Tests/USBLinker/Update-USBLinker.ps1` | Instalador de desarrollo | Sí modifica un WinSlim instalado; tiene backup, `-Restore` y `-Status`. |
 
 ## 6. StartExperienceV3
@@ -170,7 +175,7 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 | --- | --- |
 | `REGops/` | REG central y registro de WinSlim Toolbox. |
 | `NSudo/` | Binarios/DLLs de elevación a TrustedInstaller. |
-| `USBLinker/` | Instalador autocontenido del monitor de unidades USB/fijas secundarias. |
+| `USBLinker/` | Instalador, monitor nativo `USBLinker.exe` y monitor PowerShell de respaldo para unidades USB/fijas secundarias. |
 | `EXEfinder/` | Recorre unidades distintas de C: y crea accesos a EXE. |
 | `SvcHostSplit/` | Calcula `SvcHostSplitThresholdInKB` desde la RAM instalada. |
 | `StartupSoundHook/` | Reproduce `BootSound.wav` al inicio. |
@@ -184,25 +189,37 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 
 ## 8. USBLinker
 
-USBLinker 24.0 es el único componente con una suite automatizada visible en este repositorio.
+USBLinker 25.0 es el único componente con suites automatizadas visibles en este repositorio.
+
+Tiene dos motores con el mismo comportamiento, que comparten manifiesto (`state.json`, formato 24.0), mutex por usuario y `ready.json`, de modo que cualquiera puede sustituir al otro:
+
+- **Nativo (preferido):** `USBLinker.exe`, ~13 MB de memoria privada en un solo proceso, sin consola. Recibe `WM_DEVICECHANGE` en una ventana oculta de nivel superior y mantiene un sondeo de letras cada 3 s como red de seguridad. Calcula SHA-256 con `bcrypt.dll` y solo carga `mscorlib` y `System`.
+- **PowerShell (respaldo):** el monitor embebido en el instalador como here-string, ~75 MB entre `powershell.exe`, `wscript.exe` y `conhost.exe`. Usa WMI y depende de VBScript.
 
 El instalador:
 
 - requiere Windows PowerShell 5.1 y administrador;
-- contiene el monitor como here-string y genera `USB_Monitor.ps1` y `StartMonitor.vbs`;
-- registra la tarea `WinSlim_USB_Monitor` para el grupo Users;
+- espera `USBLinker.exe` junto a sí mismo (así lo coloca el payload) y comprueba su versión de archivo;
+- prueba primero el motor nativo y, si el binario no está disponible, falla su instalación o no confirma el arranque, instala `USB_Monitor.ps1` y `StartMonitor.vbs` y registra la tarea con ellos;
+- abandona el intento nativo a los 15 s si el proceso ni siquiera aparece (bloqueado al lanzarse);
+- si no hay sesión de escritorio durante la instalación, registra el motor disponible y difiere el primer arranque al inicio de sesión;
+- no exige VBScript si el motor nativo está disponible;
+- registra la tarea `WinSlim_USB_Monitor` para el grupo Users, con prioridad 7 (por debajo de lo normal);
 - guarda estado por usuario en `%LOCALAPPDATA%\WinSlim\USBLinker`;
 - crea accesos propios en el escritorio con manifiesto, hash y marcador de propiedad;
 - migra una vez los shortcuts heredados de v23.3;
-- se elimina a sí mismo tras instalar, salvo que se use `-KeepInstaller`.
+- se elimina a sí mismo tras instalar, salvo que se use `-KeepInstaller`; el binario se queda.
 
-Prueba aislada:
+El binario se compila una sola vez al preparar WinSlim y se versiona; no se compila en cada equipo. Compilar en destino haría único cada ejecutable para la reputación de los antivirus y se parece a la técnica "compilar tras la entrega" que vigilan.
+
+Pruebas aisladas:
 
 ```powershell
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\USBLinker\Test-USBLinker.ps1
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\USBLinker\Test-USBLinkerNative.ps1
 ```
 
-La suite contiene 25 casos y pasó completa en este snapshot. Usa temporales y no modifica el escritorio, el registro ni las tareas reales.
+La suite PowerShell contiene 26 casos, incluido un rechazo simulado del Programador de tareas. La nativa contiene 30 casos y comprueba la compatibilidad del manifiesto entre motores, `ready.json`, enlaces simbólicos, archivos de solo lectura y el binario versionado. Ambas usan temporales y no modifican el escritorio, el registro ni las tareas reales.
 
 Pruebas sobre una instalación real —estas sí mutan el sistema y piden elevación—:
 
@@ -256,9 +273,11 @@ git status --short
 [xml](Get-Content -Raw .\WinSlimLauncher\autounattend.xml) | Out-Null
 [xml](Get-Content -Raw .\WSCore\Components\StartMenu\Settings.xml) | Out-Null
 
-# Ejecutar la suite segura disponible
+# Ejecutar las suites seguras disponibles
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass `
   -File .\Tests\USBLinker\Test-USBLinker.ps1
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass `
+  -File .\Tests\USBLinker\Test-USBLinkerNative.ps1
 
 # Verificar objetos LFS necesarios
 git lfs ls-files
@@ -294,8 +313,11 @@ La validación completa requiere una VM. No existe una prueba automatizada para 
 
 ### Cambiar USBLinker
 
-- Editar `StorageLinker_Install.ps1`; el monitor está embebido dentro del mismo archivo.
-- Ejecutar siempre los 25 tests aislados.
+- Un cambio de comportamiento va en los dos motores: `USBLinker/USBLinker.cs` y el monitor embebido en `StorageLinker_Install.ps1`.
+- Tras editar el C#, recompilar con `USBLinker/Build-USBLinker.ps1` y versionar el `USBLinker.exe` resultante.
+- Si cambia la versión, actualizarla a la vez en `Monitor.ProductVersion` y los atributos de ensamblado del C#, en `$ProductVersion` y el monitor embebido del instalador, y en `$ExpectedVersion` de `Update-USBLinker.ps1`. La suite nativa comprueba que coincidan.
+- Ejecutar siempre las dos suites aisladas (26 + 30 casos).
+- Ningún archivo del payload puede llevar la marca de la web (`Zone.Identifier`). WinSlim fija por directiva la política `Unrestricted`, que pide confirmación para scripts descargados, y el instalador oculto de StartExperience se quedaría esperando. Quitarla con `Unblock-File`; la suite nativa lo comprueba para el instalador y el binario.
 - Usar `Update-USBLinker.ps1` solo en una instalación de prueba y conservar la ruta de restauración.
 
 ## 11. Riesgos y límites

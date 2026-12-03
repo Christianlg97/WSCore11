@@ -1222,12 +1222,9 @@ if !DirExist(thoriumDir) {
 targetInstaller := ""
 cpuGrade := ""
 
-; --- OCULTAR PUNTOS Y MOSTRAR RECORDATORIO ---
+; --- OCULTAR PUNTOS PARA MOSTRAR LA SELECCIÓN ---
 for dot in dots
     dot.Visible := false
-
-MyGui.SetFont("s" Round(ScreenH*0.035/2) " cAAAAAA italic", "Segoe UI")
-ReminderText := MyGui.AddText("x0 y" dotYBase " w" ScreenW " Center BackgroundTrans", "(debes elegir una opción para continuar):")
 
 ; --- CONFIGURACIÓN DE BOTONES ---
 WinSetExStyle("-0x20", "ahk_id " MyGui.Hwnd)
@@ -1237,14 +1234,28 @@ BtnH := Round(ScreenH * 0.048)
 Spacing := Round(ScreenW * 0.010)
 TotalW := (BtnW * 4) + (Spacing * 3)
 StartX := (ScreenW - TotalW) // 2
-BtnY := dotYBase + Round(ScreenH * 0.12)
+BtnY := Min(dotYBase + Round(ScreenH * 0.12), ScreenH - BtnH - Round(ScreenH * 0.01))
+ReminderY := BtnY - Round(ScreenH * 0.12)
+Avx512Y := ReminderY + Round(ScreenH * 0.04)
+ThoriumFontScale := 96 / A_ScreenDPI
 
-MyGui.SetFont("s" Round(ScreenH*0.022/2) " cFFFFFF", "Segoe UI")
+MyGui.SetFont("s" Round(ScreenH * 0.0175 * ThoriumFontScale) " cAAAAAA italic", "Segoe UI")
+ReminderText := MyGui.AddText("x0 y" ReminderY " w" ScreenW " Center BackgroundTrans", "Elige una opción para continuar.")
+
+MyGui.SetFont("norm s" Round(ScreenH * 0.01 * ThoriumFontScale) " cAAAAAA", "Segoe UI")
+Avx512Text := MyGui.AddText("x" StartX " y" Avx512Y " w" TotalW " Center BackgroundTrans",
+    "La opción «Procesador de última generación» requiere AVX-512 habilitado.`n"
+    . "Entre los Intel compatibles están los Core X (Skylake-X), el Core i3-8121U, los Core Ice Lake (10.ª gen.), Tiger Lake y Rocket Lake (11.ª gen.), así como los Xeon Scalable.`n"
+    . "En AMD, los Ryzen con Zen 4 o posterior son compatibles, como el Ryzen 5 7600 y el Ryzen 5 7640U.")
+Avx512Text.GetPos(, , , &Avx512H)
+BtnY := Max(BtnY, Avx512Y + Avx512H + Round(ScreenH * 0.012))
+
+MyGui.SetFont("s" Round(Min(ScreenH * 0.011, BtnW / 14) * ThoriumFontScale) " cFFFFFF", "Segoe UI")
 
 btn1 := MyGui.AddButton("x" StartX " y" BtnY " w" BtnW " h" BtnH, "PC/Portatil gaming potente")
 btn2 := MyGui.AddButton("x" StartX + (BtnW + Spacing) " y" BtnY " w" BtnW " h" BtnH, "PC/portatil estandard")
 btn3 := MyGui.AddButton("x" StartX + (BtnW + Spacing) * 2 " y" BtnY " w" BtnW " h" BtnH, "PC/Portátil antiguo")
-btn4 := MyGui.AddButton("x" StartX + (BtnW + Spacing) * 3 " y" BtnY " w" BtnW " h" BtnH, "PC con AMD Zen 4 / Intel Skylake-X o posteriores")
+btn4 := MyGui.AddButton("x" StartX + (BtnW + Spacing) * 3 " y" BtnY " w" BtnW " h" BtnH " +0x2000", "Procesador de última generación")
 
 DllCall("uxtheme\SetWindowTheme", "Ptr", btn1.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
 DllCall("uxtheme\SetWindowTheme", "Ptr", btn2.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
@@ -1272,6 +1283,7 @@ btn2.Visible := false
 btn3.Visible := false
 btn4.Visible := false
 ReminderText.Visible := false
+Avx512Text.Visible := false
 
 for dot in dots
     dot.Visible := true

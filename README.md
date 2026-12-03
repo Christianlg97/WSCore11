@@ -120,7 +120,7 @@ En red, el comentario AHK indica que no fuerza ECN, pero el REG escribe `EcnCapa
 
 StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET Desktop Runtime 8/9/10, DirectX y Java, además de Thorium, Twinkle Tray, Lightshot, Open-Shell, VLC y gadgets. Store se provisiona mediante [Add-Store.cmd](WSCore_DEV/WSCore/Components/Store/Add-Store.cmd) y paquetes AppX locales.
 
-- **StorageLinker:** genera un monitor PowerShell residente que revisa unidades cada cinco segundos y mantiene accesos directos en el escritorio; crea una tarea de inicio de sesión.
+- **StorageLinker (USBLinker 25.0):** instala un monitor nativo residente (`USBLinker.exe`, ~13 MB de memoria) que reacciona a los avisos de conexión de volúmenes de Windows y mantiene accesos directos en el escritorio; si el binario no arranca (por ejemplo, porque un antivirus lo bloquea), instala en su lugar el monitor PowerShell de respaldo. Crea una tarea de inicio de sesión.
 - **EXEfinder:** recorre unidades disponibles distintas de C: y crea accesos a ejecutables. No es un sustituto del índice de Windows Search.
 - **Toolbox:** ofrece acciones manuales para cachés, RAM, permisos, archivos bloqueados, formateo, dispositivos, hipervisor y Defender. Incluye consulta de archivos en VirusTotal por SHA-256.
 - **KernelTimerBoost:** solicita 1 ms mediante `NtSetTimerResolution` y mantiene PowerShell residente; tiene interruptor OFF. La solicitud no demuestra la resolución efectiva ni una mejora medible.

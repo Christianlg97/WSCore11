@@ -1,8 +1,8 @@
 ﻿#Requires -Version 5.1
 <#
 Replaces the USBLinker installed on this WinSlim system with the version in the source
-tree, running the installer exactly as StartExperienceV3 does (copied into its component
-folder, then executed). The first run keeps a backup of the original installation.
+tree. The installer copies USBLinker.exe from alongside its script and handles replacement
+and rollback. The first run keeps a backup of the original v23.3 installation.
 
   Install or reinstall : powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\USBLinker\Update-USBLinker.ps1
   Back to the original : ... -File .\Tests\USBLinker\Update-USBLinker.ps1 -Restore
@@ -22,7 +22,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$ExpectedVersion = '25.0'
 $InstallPath = Join-Path $env:SystemDrive 'WSCore\Components\Hooks\USBLinker'
+$MonitorExe = Join-Path $InstallPath 'USBLinker.exe'
 $MonitorScript = Join-Path $InstallPath 'USB_Monitor.ps1'
 $LauncherVBS = Join-Path $InstallPath 'StartMonitor.vbs'
 $TaskName = 'WinSlim_USB_Monitor'
@@ -52,7 +54,17 @@ function ConvertTo-Sid([string]$Account) {
     catch { return $Account }
 }
 
+function Test-NativeTask {
+    # The scheduled task tells which engine is installed: the binary itself, or the VBS launcher.
+    $task = Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction SilentlyContinue
+    return ($null -ne $task -and [string](@($task.Actions)[0].Execute) -ieq $MonitorExe -and [IO.File]::Exists($MonitorExe))
+}
+
 function Get-InstalledVersion {
+    if (Test-NativeTask) {
+        $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($MonitorExe)
+        return ('{0}.{1}' -f $info.FileMajorPart, $info.FileMinorPart)
+    }
     if (-not [IO.File]::Exists($MonitorScript)) { return $null }
     if ([IO.File]::ReadAllText($MonitorScript) -match '# WinSlim USBLinker monitor (\d+\.\d+)') { return $Matches[1] }
     return 'v23.3' # Versions before 24.0 carry no header.
@@ -70,10 +82,10 @@ function Get-ShortcutKind([string]$Path, $Shell) {
 }
 
 function Get-MonitorProcesses {
-    # Exact launcher and monitor paths, so unrelated PowerShell or WSH processes never match.
+    # Exact launcher, monitor and binary paths, so unrelated PowerShell, WSH or copies never match.
     $pattern = '(?i)' + [regex]::Escape($MonitorScript) + '|' + [regex]::Escape($LauncherVBS)
-    @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='wscript.exe'" |
-        Where-Object { $_.ProcessId -ne $PID -and [string]$_.CommandLine -match $pattern })
+    @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='wscript.exe' OR Name='USBLinker.exe'" |
+        Where-Object { $_.ProcessId -ne $PID -and ([string]$_.CommandLine -match $pattern -or [string]$_.ExecutablePath -ieq $MonitorExe) })
 }
 
 function Stop-MonitorProcesses {
@@ -92,8 +104,9 @@ function Show-Status {
     # Returns $true when the new version is installed and serving this user.
     $healthy = $true
     $version = Get-InstalledVersion
+    $engine = if (-not $version) { '' } elseif (Test-NativeTask) { ' (motor nativo, USBLinker.exe)' } else { ' (motor PowerShell)' }
     Write-Step 'Estado de USBLinker'
-    Write-Host ('   Versión instalada : ' + $(if ($version) { $version } else { 'ninguna' }))
+    Write-Host ('   Versión instalada : ' + $(if ($version) { $version + $engine } else { 'ninguna' }))
 
     $task = Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction SilentlyContinue
     if ($task) {
@@ -110,7 +123,12 @@ function Show-Status {
     $readyPath = Join-Path $StateDirectory 'ready.json'
     if ([IO.File]::Exists($readyPath)) { try { $ready = [IO.File]::ReadAllText($readyPath) | ConvertFrom-Json } catch { } }
     $monitorAlive = $null -ne $ready -and $null -ne (Get-Process -Id $ready.PID -ErrorAction SilentlyContinue)
-    Write-Host ('   Monitor del usuario: ' + $(if ($monitorAlive) { 'activo, PID {0}, versión {1}' -f $ready.PID, $ready.Version } else { 'sin monitor 24.0 activo' }))
+    $readyEngine = if ($ready -and $ready.Engine) { $ready.Engine } else { 'powershell' } # 24.0 wrote no engine.
+    Write-Host ('   Monitor del usuario: ' + $(if ($monitorAlive) { 'activo, PID {0}, versión {1}, motor {2}' -f $ready.PID, $ready.Version, $readyEngine } else { 'sin monitor activo' }))
+    if ($monitorAlive) {
+        $memory = Get-Process -Id $ready.PID -ErrorAction SilentlyContinue
+        if ($memory) { Write-Host ('   Memoria privada   : {0:N1} MB' -f ($memory.PrivateMemorySize64 / 1MB)) }
+    }
 
     $shell = New-Object -ComObject WScript.Shell
     $kinds = @{ '24' = 0; 'v23.3' = 0 }
@@ -121,13 +139,13 @@ function Show-Status {
         }
     }
     finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
-    Write-Host ('   Escritorio        : {0} accesos de la 24.0, {1} de la v23.3 ({2})' -f $kinds['24'], $kinds['v23.3'], $UserDesktop)
+    Write-Host ('   Escritorio        : {0} accesos propios (24.0+), {1} de la v23.3 ({2})' -f $kinds['24'], $kinds['v23.3'], $UserDesktop)
     Write-Host ('   Migración v23.3   : ' + $(if ([IO.File]::Exists((Join-Path $StateDirectory 'legacy-v23.done'))) { 'hecha' } else { 'pendiente' }))
     Write-Host ('   Copia original    : ' + $(if ([IO.Directory]::Exists($BackupPath)) { $BackupPath } else { 'no existe' }))
 
-    if ($version -eq '24.0') {
+    if ($version -eq $ExpectedVersion) {
         $healthy = (Write-Check ($null -ne $task -and (ConvertTo-Sid $task.Principal.GroupId) -eq 'S-1-5-32-545' -and [string]$task.Principal.RunLevel -eq 'Limited') 'Tarea por usuario sin privilegios elevados') -and $healthy
-        $healthy = (Write-Check $monitorAlive 'Monitor 24.0 en ejecución para este usuario') -and $healthy
+        $healthy = (Write-Check ($monitorAlive -and $ready.Version -eq $ExpectedVersion) ('Monitor ' + $ExpectedVersion + ' en ejecución para este usuario')) -and $healthy
         $healthy = (Write-Check ($kinds['v23.3'] -eq 0) 'Sin accesos antiguos duplicados en el escritorio') -and $healthy
     }
     else { $healthy = $false }
@@ -177,18 +195,14 @@ function Install-NewVersion {
     Write-Step 'Copia de seguridad'
     Save-OriginalBackup
 
-    # Same placement and command line as StartExperienceV3 (phase 26), but visible.
-    Write-Step 'Ejecutando el instalador como StartExperienceV3'
-    [void][IO.Directory]::CreateDirectory($InstallPath)
-    $deployed = Join-Path $InstallPath 'StorageLinker_Install.ps1'
-    Copy-Item -LiteralPath $InstallerPath -Destination $deployed -Force
+    # Let the installer back up the running version before replacing its binary or stopping it.
+    Write-Step 'Ejecutando el instalador de USBLinker'
     # Out-Host keeps the installer's output out of this function's return value.
-    & $PowerShellPath -NoProfile -ExecutionPolicy Bypass -File $deployed | Out-Host
+    & $PowerShellPath -NoProfile -ExecutionPolicy Bypass -File $InstallerPath -KeepInstaller | Out-Host
     $exitCode = $LASTEXITCODE
 
     Write-Step 'Verificación'
     $ok = Write-Check ($exitCode -eq 0) ('Código de salida del instalador: ' + $exitCode)
-    $ok = (Write-Check (-not [IO.File]::Exists($deployed)) 'El instalador se ha autoeliminado (StartExperience lo registra como OK)') -and $ok
     $ok = (Show-Status) -and $ok
     return $ok
 }
@@ -200,9 +214,10 @@ function Restore-OriginalVersion {
     $task = Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction SilentlyContinue
     if ($task) { $null = $task | Disable-ScheduledTask; $null = $task | Stop-ScheduledTask -ErrorAction SilentlyContinue }
     Stop-MonitorProcesses
+    if ([IO.File]::Exists($MonitorExe)) { [IO.File]::Delete($MonitorExe) } # The original had no binary.
     Write-Host '   Tarea y monitor detenidos.'
 
-    # Remove only shortcuts whose bytes still match what 24.0 recorded; the original
+    # Remove only shortcuts whose bytes still match what 24.0+ recorded; the original
     # monitor recreates its own for connected drives within five seconds.
     $statePath = Join-Path $StateDirectory 'state.json'
     $removed = 0
@@ -214,12 +229,12 @@ function Restore-OriginalVersion {
             }
         }
     }
-    # Forget 24.0 state so a later reinstall migrates the original shortcuts again.
+    # Forget 24.0+ state so a later reinstall migrates the original shortcuts again.
     foreach ($name in @('state.json', 'ready.json', 'legacy-v23.done')) {
         $file = Join-Path $StateDirectory $name
         if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
     }
-    Write-Host ('   Accesos de la 24.0 retirados: ' + $removed + '. Estado por usuario reiniciado (monitor.log se conserva).')
+    Write-Host ('   Accesos propios (24.0+) retirados: ' + $removed + '. Estado por usuario reiniciado (monitor.log se conserva).')
 
     foreach ($file in @($MonitorScript, $LauncherVBS)) {
         $saved = Join-Path $BackupPath ('files\' + [IO.Path]::GetFileName($file))
@@ -256,8 +271,14 @@ if (-not (Test-Elevated)) {
     if ($Restore) { $arguments += ' -Restore' }
     else {
         if (-not $InstallerPath) { $InstallerPath = Join-Path $PSScriptRoot '..\..\WSCore\Components\Hooks\USBLinker\StorageLinker_Install.ps1' }
+        $sourceInstaller = (Resolve-Path -LiteralPath $InstallerPath).Path
         $stagedInstaller = Join-Path $stage 'StorageLinker_Install.ps1'
-        Copy-Item -LiteralPath (Resolve-Path -LiteralPath $InstallerPath).Path -Destination $stagedInstaller -Force
+        Copy-Item -LiteralPath $sourceInstaller -Destination $stagedInstaller -Force
+        # The binary travels with the installer, as in the image.
+        $sourceExe = Join-Path (Split-Path -Parent $sourceInstaller) 'USBLinker.exe'
+        $stagedExe = Join-Path $stage 'USBLinker.exe'
+        if ([IO.File]::Exists($sourceExe)) { Copy-Item -LiteralPath $sourceExe -Destination $stagedExe -Force }
+        elseif ([IO.File]::Exists($stagedExe)) { Remove-Item -LiteralPath $stagedExe -Force }
         $arguments += ' -InstallerPath "' + $stagedInstaller + '"'
     }
     Write-Host 'Solicitando permisos de administrador...'

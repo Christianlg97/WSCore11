@@ -1,17 +1,27 @@
 ﻿#Requires -Version 5.1
 #Requires -RunAsAdministrator
 <#
-WinSlim USBLinker 24.0. Self-contained installer; Windows PowerShell 5.1+.
+WinSlim USBLinker 25.0 installer; Windows PowerShell 5.1+.
 Run elevated during deployment. The monitor uses limited interactive-user rights.
--KeepInstaller preserves this source after a successful installation.
+Engines, in order of preference:
+  1. USBLinker.exe, the native monitor (~13 MB private memory, one process), shipped next to
+     this script. Source and build script: USBLinker\ at the repository root.
+  2. The PowerShell monitor embedded below (~75 MB across powershell, wscript and conhost),
+     used when the binary is missing or does not confirm startup, typically because an
+     antivirus blocks an unknown executable.
+Both engines share the per-user manifest, mutex and ready file, so either can take over.
+-KeepInstaller preserves this script after a successful installation.
 Results are appended to %SystemDrive%\WSCore\Logs\USBLinker_Install.log.
 #>
 [CmdletBinding()]
 param([switch]$KeepInstaller)
 
 $ErrorActionPreference = 'Stop'
+$ProductVersion = '25.0'
 $InstallLog = Join-Path $env:SystemDrive 'WSCore\Logs\USBLinker_Install.log'
 $InstallPath = Join-Path $env:SystemDrive 'WSCore\Components\Hooks\USBLinker'
+$MonitorExe = Join-Path $InstallPath 'USBLinker.exe'
+$PayloadExe = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'USBLinker.exe' } else { $null }
 $MonitorScript = Join-Path $InstallPath 'USB_Monitor.ps1'
 $LauncherVBS = Join-Path $InstallPath 'StartMonitor.vbs'
 $TaskName = 'WinSlim_USB_Monitor'
@@ -19,7 +29,8 @@ $WscriptPath = Join-Path $env:WINDIR 'System32\wscript.exe'
 $PowerShellPath = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
 $MonitorContent = @'
-# WinSlim USBLinker monitor 24.0 - Windows PowerShell 5.1
+# WinSlim USBLinker monitor 25.0 - Windows PowerShell 5.1 fallback of USBLinker.exe
+# Keep in sync with USBLinker\USBLinker.cs: same manifest, mutex, ready file and decisions.
 $ErrorActionPreference = 'Stop'
 $script:Records = @()
 $script:Published = @{}
@@ -81,6 +92,7 @@ function Read-State {
     if (-not [IO.File]::Exists($script:StatePath)) { return @() }
     try {
         $state = [IO.File]::ReadAllText($script:StatePath) | ConvertFrom-Json
+        # 24.0 is the manifest format, unchanged since that release and shared with USBLinker.exe.
         if ($state.Version -ne '24.0' -or $null -eq $state.Records) { throw 'Formato de manifiesto incompatible.' }
         $seen = @{}
         foreach ($record in @($state.Records)) {
@@ -390,7 +402,7 @@ try {
             $success = Invoke-Reconcile
             if (-not $statusWritten) {
                 try {
-                    Write-AtomicJson $script:ReadyPath @{ PID = $PID; SID = $sid; SessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId; Version = '24.0'; StartedUtc = $started.ToString('o') }
+                    Write-AtomicJson $script:ReadyPath @{ PID = $PID; SID = $sid; SessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId; Version = '25.0'; Engine = 'powershell'; StartedUtc = $started.ToString('o') }
                     $statusWritten = $true
                 } catch { Write-MonitorLog ('No se puede publicar el estado de arranque: ' + $_.Exception.Message); $success = $false }
             }
@@ -475,12 +487,47 @@ function Assert-PlainInstallPath {
     }
 }
 
+function Get-NativePayloadIssue {
+    # $null when the payload binary can be installed; otherwise the reason it cannot.
+    try {
+        if (-not $PayloadExe -or -not (Test-Path -LiteralPath $PayloadExe -PathType Leaf)) { return 'USBLinker.exe is not next to the installer' }
+        if ((Get-Item -LiteralPath $PayloadExe -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return 'USBLinker.exe is a link' }
+        $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($PayloadExe).FileVersion
+        if ($version -ne ($ProductVersion + '.0.0')) { return ('USBLinker.exe is version {0}, expected {1}' -f $version, $ProductVersion) }
+    }
+    catch { return ('USBLinker.exe could not be inspected: ' + $_.Exception.Message) }
+    return $null
+}
+
+function Get-FallbackIssue {
+    # $null when the PowerShell fallback can run; otherwise the reason it cannot.
+    foreach ($binary in @($WscriptPath, $PowerShellPath)) {
+        if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { return "required Windows component missing: $binary" }
+    }
+    try {
+        $probe = Join-Path $stage 'CheckVBScript.vbs'
+        [IO.File]::WriteAllText($probe, 'WScript.Quit 0', [Text.Encoding]::Unicode)
+        $probeProcess = Start-Process -FilePath $WscriptPath -ArgumentList ('//B //NoLogo "' + $probe + '"') -WindowStyle Hidden -PassThru
+        if (-not $probeProcess.WaitForExit(10000)) {
+            $probeProcess.Kill()
+            return 'VBScript did not respond'
+        }
+        if ($probeProcess.ExitCode -ne 0) { return 'VBScript is unavailable or disabled' }
+    }
+    catch { return ('VBScript could not start: ' + $_.Exception.Message) }
+    return $null
+}
+
 function Get-USBLinkerProcess {
     # Get-Process.CommandLine is unavailable in Windows PowerShell 5.1.
-    $processes = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe' OR Name='wscript.exe'"
+    $processes = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe' OR Name='wscript.exe' OR Name='USBLinker.exe'"
     foreach ($process in $processes) {
         $command = [string]$process.CommandLine
-        if ($process.Name -ieq 'wscript.exe') {
+        if ($process.Name -ieq 'USBLinker.exe') {
+            # By image path, so a copy elsewhere (a build output, a download) is never touched.
+            if ([string]$process.ExecutablePath -ieq $MonitorExe) { $process }
+        }
+        elseif ($process.Name -ieq 'wscript.exe') {
             $pattern = '(?i)(?:^|\s)"?' + [regex]::Escape($LauncherVBS) + '"?(?=\s|$)'
             if ($command -match $pattern) { $process }
         }
@@ -512,17 +559,23 @@ function Stop-USBLinkerProcess {
 }
 
 function New-USBLinkerTaskDefinition {
-    param($Scheduler)
+    param($Scheduler, [string]$Engine)
     $definition = $Scheduler.NewTask(0)
-    $definition.RegistrationInfo.Description = 'WinSlim USBLinker 24.0: per-user storage shortcuts.'
+    $definition.RegistrationInfo.Description = 'WinSlim USBLinker ' + $ProductVersion + ' (' + $Engine + ' monitor): per-user storage shortcuts.'
     $definition.Principal.GroupId = 'S-1-5-32-545' # BUILTIN\Users, locale-independent.
     $definition.Principal.RunLevel = 0 # TASK_RUNLEVEL_LUA
     $definition.Principal.LogonType = 4 # TASK_LOGON_GROUP
     $trigger = $definition.Triggers.Create(9) # At logon of any member of the group.
     $trigger.Enabled = $true
     $action = $definition.Actions.Create(0)
-    $action.Path = $WscriptPath
-    $action.Arguments = '//B //NoLogo "' + $LauncherVBS + '"'
+    if ($Engine -eq 'native') {
+        # A GUI-subsystem binary has no console window to hide, so it needs no launcher.
+        $action.Path = $MonitorExe
+    }
+    else {
+        $action.Path = $WscriptPath
+        $action.Arguments = '//B //NoLogo "' + $LauncherVBS + '"'
+    }
     $action.WorkingDirectory = $InstallPath
     $settings = $definition.Settings
     $settings.Enabled = $true
@@ -536,11 +589,12 @@ function New-USBLinkerTaskDefinition {
     $settings.RestartInterval = 'PT1M'
     $settings.RestartCount = 3
     $settings.StartWhenAvailable = $true
+    $settings.Priority = 7 # Below normal: games and foreground work always win the CPU.
     return $definition
 }
 
 function Test-USBLinkerReady {
-    param($Process)
+    param($Process, [string]$Engine)
     try {
         $owner = Invoke-CimMethod -InputObject $Process -MethodName GetOwnerSid
         if ($owner.ReturnValue -ne 0) { return $false }
@@ -556,9 +610,96 @@ function Test-USBLinkerReady {
         $readyPath = Join-Path $localAppData 'WinSlim\USBLinker\ready.json'
         $ready = Get-Content -LiteralPath $readyPath -Raw | ConvertFrom-Json
         return ($ready.PID -eq $Process.ProcessId -and $ready.SID -eq $owner.Sid -and
-            $ready.Version -eq '24.0' -and [DateTime]::Parse($ready.StartedUtc).ToUniversalTime() -ge $Process.CreationDate.ToUniversalTime().AddSeconds(-2))
+            $ready.Version -eq $ProductVersion -and $ready.Engine -eq $Engine -and
+            [DateTime]::Parse($ready.StartedUtc).ToUniversalTime() -ge $Process.CreationDate.ToUniversalTime().AddSeconds(-2))
     }
     catch { return $false }
+}
+
+function Move-StagedFile {
+    param([string]$Staged, [string]$Target)
+    if ([IO.File]::Exists($Target)) { [IO.File]::Replace($Staged, $Target, [System.Management.Automation.Language.NullString]::Value) }
+    else { [IO.File]::Move($Staged, $Target) }
+}
+
+function Reset-FileAcl {
+    param([string]$Path)
+    # Inherit the folder's protected ACL: users may read and execute, never modify.
+    $fileAcl = New-Object Security.AccessControl.FileSecurity
+    $fileAcl.SetAccessRuleProtection($false, $false)
+    Set-Acl -LiteralPath $Path -AclObject $fileAcl
+}
+
+function Install-EngineFiles {
+    param([string]$Engine)
+    # Places one engine's files and retires the other's. Every file replaced or removed here was
+    # saved in $oldFiles first, so a rollback can restore it.
+    if ($Engine -eq 'native') {
+        if ($copyNative) { Move-StagedFile (Join-Path $stage 'USBLinker.exe') $MonitorExe }
+        $keep = @($MonitorExe)
+        $retire = @($MonitorScript, $LauncherVBS)
+    }
+    else {
+        Move-StagedFile (Join-Path $stage 'USB_Monitor.ps1') $MonitorScript
+        Move-StagedFile (Join-Path $stage 'StartMonitor.vbs') $LauncherVBS
+        $keep = @($MonitorScript, $LauncherVBS)
+        # A binary that ships with the payload stays where the image put it.
+        $retire = if ($copyNative) { @($MonitorExe) } else { @() }
+    }
+    foreach ($file in $keep) { Reset-FileAcl $file }
+    foreach ($file in $retire) {
+        # Leftovers are harmless once the task points at the other engine.
+        try { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+        catch { Write-InstallLog 'WARN' ('Could not remove ' + $file + ': ' + $_.Exception.Message) }
+    }
+}
+
+function Start-USBLinkerSessions {
+    # Returns Confirmed, Deferred, LaunchFailed or Timeout.
+    param($Task, [string]$Engine)
+    # Run in desktop sessions rather than under the possibly different installer account.
+    $sessions = @{}
+    $seenUsers = @{}
+    foreach ($explorer in @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'")) {
+        if ($explorer.SessionId -le 0) { continue }
+        $owner = Invoke-CimMethod -InputObject $explorer -MethodName GetOwnerSid
+        if ($owner.ReturnValue -eq 0 -and -not $seenUsers.ContainsKey($owner.Sid)) {
+            $sessions[[int]$explorer.SessionId] = $owner.Sid
+            $seenUsers[$owner.Sid] = $true
+        }
+    }
+    $currentSession = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    if ($currentSession -gt 0 -and $sessions.Count -eq 0) { $sessions[$currentSession] = '' }
+    if ($sessions.Count -eq 0) { return 'Deferred' }
+    foreach ($session in @($sessions.Keys)) {
+        try { $null = $Task.RunEx($null, 4, [int]$session, $null) }
+        catch {
+            Write-InstallLog 'WARN' ('Could not start the {0} monitor in session {1}: {2}' -f $Engine, $session, $_.Exception.Message)
+            return 'LaunchFailed'
+        }
+    }
+    $started = [DateTime]::UtcNow
+    $deadline = $started.AddSeconds(45)
+    $processSeen = $false
+    while ($true) {
+        $processes = @(Get-USBLinkerProcess | Where-Object { $_.Name -ine 'wscript.exe' })
+        if ($Engine -eq 'native') { $processes = @($processes | Where-Object { $_.Name -ieq 'USBLinker.exe' }) }
+        if ($processes.Count -gt 0) { $processSeen = $true }
+        foreach ($process in $processes) {
+            if ((Test-USBLinkerReady $process $Engine)) {
+                $owner = Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid
+                foreach ($session in @($sessions.Keys)) {
+                    if ($sessions[$session] -eq $owner.Sid -or ($sessions[$session] -eq '' -and $session -eq $process.SessionId)) { $sessions.Remove($session) }
+                }
+            }
+        }
+        if ($sessions.Count -eq 0) { return 'Confirmed' }
+        $now = [DateTime]::UtcNow
+        if ($now -ge $deadline) { return 'Timeout' }
+        # A binary blocked at launch never shows up at all; no need to wait the full period.
+        if ($Engine -eq 'native' -and -not $processSeen -and $now -ge $started.AddSeconds(15)) { return 'Timeout' }
+        Start-Sleep -Milliseconds 500
+    }
 }
 
 $installMutex = New-Object Threading.Mutex($false, 'Global\WinSlim.USBLinker.Install')
@@ -569,10 +710,14 @@ $oldDefinition = $null
 $newTask = $null
 $replacementStarted = $false
 $registered = $false
+$managedFiles = @()
 $oldFiles = @{}
 $oldFileAcls = @{}
 $oldAcl = $null
 $freshInstall = $false
+$copyNative = $false
+$engine = $null
+$startup = $null
 $startupWarning = $null
 $success = $false
 $rollbackComplete = $true
@@ -581,13 +726,13 @@ try {
     catch [Threading.AbandonedMutexException] { $installLock = $true }
     if (-not $installLock) { throw 'Another USBLinker installation is running.' }
     Assert-PlainInstallPath $InstallPath
-    foreach ($binary in @($WscriptPath, $PowerShellPath)) {
-        if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Required Windows component missing: $binary" }
-    }
     $parseTokens = $null
     $parseErrors = $null
     $null = [Management.Automation.Language.Parser]::ParseInput($MonitorContent, [ref]$parseTokens, [ref]$parseErrors)
     if ($parseErrors.Count) { throw "Monitor syntax check failed: $($parseErrors -join '; ')" }
+    $nativeIssue = Get-NativePayloadIssue
+    # Installed from its component folder (StartExperience), the binary is already in place.
+    $copyNative = -not $nativeIssue -and -not ([IO.Path]::GetFullPath($PayloadExe) -ieq [IO.Path]::GetFullPath($MonitorExe))
 
     $scheduler = New-Object -ComObject Schedule.Service
     $scheduler.Connect()
@@ -603,12 +748,14 @@ try {
         $oldDefinition = $oldTask.Definition
         $oldEnabled = $oldTask.Enabled
     }
-    $definition = New-USBLinkerTaskDefinition $scheduler
-    $null = $taskFolder.RegisterTaskDefinition($TaskName, $definition, 1, 'S-1-5-32-545', $null, 4) # Validate only.
+    $definitions = @{ native = (New-USBLinkerTaskDefinition $scheduler 'native'); powershell = (New-USBLinkerTaskDefinition $scheduler 'powershell') }
+    foreach ($definition in $definitions.Values) { $null = $taskFolder.RegisterTaskDefinition($TaskName, $definition, 1, 'S-1-5-32-545', $null, 4) } # Validate only.
 
     if (Test-Path -LiteralPath $InstallPath) { $oldAcl = Get-Acl -LiteralPath $InstallPath }
     $null = New-Item -ItemType Directory -Path $InstallPath -Force
-    foreach ($file in @($MonitorScript, $LauncherVBS)) {
+    $managedFiles = @($MonitorScript, $LauncherVBS)
+    if ($copyNative) { $managedFiles += $MonitorExe }
+    foreach ($file in $managedFiles) {
         if (Test-Path -LiteralPath $file) {
             if ((Get-Item -LiteralPath $file -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing linked install file: $file" }
             $oldFiles[$file] = [IO.File]::ReadAllBytes($file)
@@ -616,11 +763,11 @@ try {
         }
         else { $oldFiles[$file] = $null }
     }
-    $freshInstall = -not $oldTask -and $null -eq $oldFiles[$MonitorScript] -and $null -eq $oldFiles[$LauncherVBS]
+    $freshInstall = -not $oldTask -and @($managedFiles | Where-Object { $null -ne $oldFiles[$_] }).Count -eq 0
     $stage = Join-Path $InstallPath ('.update-' + [Guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $stage
     # Keep recoverable copies on disk if rollback itself fails.
-    foreach ($file in @($MonitorScript, $LauncherVBS)) {
+    foreach ($file in $managedFiles) {
         if ($null -ne $oldFiles[$file]) {
             [IO.File]::WriteAllBytes((Join-Path $stage ([IO.Path]::GetFileName($file) + '.previous')), $oldFiles[$file])
         }
@@ -629,17 +776,22 @@ try {
     $encoding = New-Object Text.UTF8Encoding($true) # Preserve non-ASCII text in PS 5.1.
     [IO.File]::WriteAllText((Join-Path $stage 'USB_Monitor.ps1'), $MonitorContent, $encoding)
     [IO.File]::WriteAllText((Join-Path $stage 'StartMonitor.vbs'), $VBSContent, [Text.Encoding]::Unicode)
-    $probe = Join-Path $stage 'CheckVBScript.vbs'
-    [IO.File]::WriteAllText($probe, 'WScript.Quit 0', [Text.Encoding]::Unicode)
-    $probeProcess = Start-Process -FilePath $WscriptPath -ArgumentList ('//B //NoLogo "' + $probe + '"') -WindowStyle Hidden -PassThru
-    if (-not $probeProcess.WaitForExit(10000)) {
-        $probeProcess.Kill()
-        throw 'VBScript did not respond; previous installation has been preserved.'
+    if ($copyNative) {
+        try { [IO.File]::Copy($PayloadExe, (Join-Path $stage 'USBLinker.exe')) }
+        catch { $nativeIssue = 'USBLinker.exe could not be staged: ' + $_.Exception.Message }
     }
-    if ($probeProcess.ExitCode -ne 0) { throw 'VBScript is unavailable or disabled; previous installation has been preserved.' }
+    $fallbackIssue = Get-FallbackIssue
+    if ($nativeIssue -and $fallbackIssue) {
+        throw ('No monitor engine can run (native: {0}; PowerShell: {1}); previous installation has been preserved.' -f $nativeIssue, $fallbackIssue)
+    }
+    $engines = @()
+    if (-not $nativeIssue) { $engines += 'native' }
+    if (-not $fallbackIssue) { $engines += 'powershell' }
 
-    Write-Host 'Installing WinSlim USBLinker 24.0...' -ForegroundColor Cyan
-    Write-InstallLog 'INFO' ('Installing 24.0 (' + $(if ($freshInstall) { 'first install' } else { 'upgrade' }) + ').')
+    Write-Host ('Installing WinSlim USBLinker {0}...' -f $ProductVersion) -ForegroundColor Cyan
+    Write-InstallLog 'INFO' ('Installing {0} ({1}); engines in order: {2}.' -f $ProductVersion, $(if ($freshInstall) { 'first install' } else { 'upgrade' }), ($engines -join ', '))
+    if ($nativeIssue) { Write-InstallLog 'WARN' ('Native monitor unavailable: ' + $nativeIssue + '.') }
+    if ($fallbackIssue) { Write-InstallLog 'WARN' ('PowerShell fallback unavailable: ' + $fallbackIssue + '.') }
     $replacementStarted = $true
     if ($oldTask) { $oldTask.Enabled = $false; $oldTask.Stop(0) }
     Stop-USBLinkerProcess
@@ -653,63 +805,49 @@ try {
         $acl.AddAccessRule($rule)
     }
     Set-Acl -LiteralPath $InstallPath -AclObject $acl
-    foreach ($file in @($MonitorScript, $LauncherVBS)) {
-        $stagedFile = Join-Path $stage ([IO.Path]::GetFileName($file))
-        if ([IO.File]::Exists($file)) { [IO.File]::Replace($stagedFile, $file, [System.Management.Automation.Language.NullString]::Value) }
-        else { [IO.File]::Move($stagedFile, $file) }
-        $fileAcl = New-Object Security.AccessControl.FileSecurity
-        $fileAcl.SetAccessRuleProtection($false, $false)
-        Set-Acl -LiteralPath $file -AclObject $fileAcl
-    }
-    $newTask = $taskFolder.RegisterTaskDefinition($TaskName, $definition, 6, 'S-1-5-32-545', $null, 4)
-    $registered = $true
 
-    # Run in desktop sessions rather than under the possibly different installer account.
-    $sessions = @{}
-    $seenUsers = @{}
-    foreach ($explorer in @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'")) {
-        if ($explorer.SessionId -le 0) { continue }
-        $owner = Invoke-CimMethod -InputObject $explorer -MethodName GetOwnerSid
-        if ($owner.ReturnValue -eq 0 -and -not $seenUsers.ContainsKey($owner.Sid)) {
-            $sessions[[int]$explorer.SessionId] = $owner.Sid
-            $seenUsers[$owner.Sid] = $true
+    foreach ($candidate in $engines) {
+        try {
+            Install-EngineFiles $candidate
+            $newTask = $taskFolder.RegisterTaskDefinition($TaskName, $definitions[$candidate], 6, 'S-1-5-32-545', $null, 4)
+        }
+        catch {
+            if ($candidate -eq $engines[-1]) { throw }
+            Write-InstallLog 'WARN' ('Could not install the native monitor; switching to PowerShell: ' + $_.Exception.Message)
+            continue
+        }
+        $registered = $true
+        $engine = $candidate
+        $startup = Start-USBLinkerSessions $newTask $candidate
+        if ($startup -in @('Confirmed', 'Deferred')) { break }
+        if ($candidate -ne $engines[-1]) {
+            # Typically an antivirus blocking an unknown binary: the PowerShell monitor takes over.
+            Write-Warning 'The native monitor did not confirm startup; switching to the PowerShell fallback.'
+            Write-InstallLog 'WARN' 'The native monitor did not confirm startup; switching to the PowerShell fallback.'
+            $newTask.Enabled = $false
+            $newTask.Stop(0)
+            Stop-USBLinkerProcess
         }
     }
-    $currentSession = [Diagnostics.Process]::GetCurrentProcess().SessionId
-    if ($currentSession -gt 0 -and $sessions.Count -eq 0) { $sessions[$currentSession] = '' }
-    foreach ($session in @($sessions.Keys)) { $null = $newTask.RunEx($null, 4, [int]$session, $null) }
-    $deadline = [DateTime]::UtcNow.AddSeconds(45)
-    while ($sessions.Count -gt 0) {
-        foreach ($process in @(Get-USBLinkerProcess | Where-Object { $_.Name -ine 'wscript.exe' })) {
-            if ((Test-USBLinkerReady $process)) {
-                $owner = Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid
-                foreach ($session in @($sessions.Keys)) {
-                    if ($sessions[$session] -eq $owner.Sid -or ($sessions[$session] -eq '' -and $session -eq $process.SessionId)) { $sessions.Remove($session) }
-                }
-            }
-        }
-        if ($sessions.Count -eq 0) { break }
-        if ([DateTime]::UtcNow -ge $deadline) {
-            $startupWarning = 'Monitor did not confirm startup within 45 seconds. See %LOCALAPPDATA%\WinSlim\USBLinker\monitor.log.'
-            # An upgrade returns to the version that worked; a first install has nothing better
-            # to restore, so it keeps the task for the next logon (StartExperience reboots anyway).
-            if (-not $freshInstall) { throw $startupWarning }
-            break
-        }
-        Start-Sleep -Milliseconds 500
+    if ($startup -in @('LaunchFailed', 'Timeout')) {
+        $startupWarning = 'Monitor did not confirm startup. See ' + $InstallLog + '.'
+        # An upgrade returns to the version that worked; a first install has nothing better
+        # to restore, so it keeps the task for the next logon (StartExperience reboots anyway).
+        if (-not $freshInstall) { throw $startupWarning }
     }
     $success = $true
+    $engineName = if ($engine -eq 'native') { 'native monitor' } else { 'PowerShell fallback monitor' }
     if ($startupWarning) {
         Write-Warning ($startupWarning + ' The task stays registered for the next logon.')
-        Write-InstallLog 'WARN' ('Installed, but ' + $startupWarning + ' The task stays registered for the next logon.')
+        Write-InstallLog 'WARN' ('Installed (' + $engineName + '), but ' + $startupWarning + ' The task stays registered for the next logon.')
     }
-    elseif ($currentSession -eq 0 -and $seenUsers.Count -eq 0) {
-        Write-Host '[OK] USBLinker installed; no interactive session exists, so startup is deferred to the next user logon.' -ForegroundColor Green
-        Write-InstallLog 'OK' 'Installed; startup deferred to the next user logon.'
+    elseif ($startup -eq 'Deferred') {
+        Write-Host ('[OK] USBLinker installed (' + $engineName + '); no interactive session exists, so startup is deferred to the next user logon.') -ForegroundColor Green
+        Write-InstallLog 'OK' ('Installed (' + $engineName + '); startup deferred to the next user logon.')
     }
     else {
-        Write-Host '[OK] USBLinker installed; startup verified for available desktop sessions.' -ForegroundColor Green
-        Write-InstallLog 'OK' 'Installed; startup verified for available desktop sessions.'
+        Write-Host ('[OK] USBLinker installed (' + $engineName + '); startup verified for available desktop sessions.') -ForegroundColor Green
+        Write-InstallLog 'OK' ('Installed (' + $engineName + '); startup verified for available desktop sessions.')
     }
 }
 catch {
@@ -719,7 +857,7 @@ catch {
         try {
             if ($newTask) { $newTask.Enabled = $false; $newTask.Stop(0) }
             Stop-USBLinkerProcess
-            foreach ($file in @($MonitorScript, $LauncherVBS)) {
+            foreach ($file in $managedFiles) {
                 if ($null -ne $oldFiles[$file]) { [IO.File]::WriteAllBytes($file, $oldFiles[$file]) }
                 elseif ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
                 if ($oldFileAcls.ContainsKey($file)) { Set-Acl -LiteralPath $file -AclObject $oldFileAcls[$file] }
@@ -750,7 +888,8 @@ catch {
 finally {
     if ($stage -and $rollbackComplete) {
         # Exact staging files only: never recursively erase the component directory.
-        foreach ($name in @('USB_Monitor.ps1', 'StartMonitor.vbs', 'CheckVBScript.vbs', 'USB_Monitor.ps1.previous', 'StartMonitor.vbs.previous', 'previous-task.xml')) {
+        foreach ($name in @('USB_Monitor.ps1', 'StartMonitor.vbs', 'USBLinker.exe', 'CheckVBScript.vbs', 'USB_Monitor.ps1.previous',
+                'StartMonitor.vbs.previous', 'USBLinker.exe.previous', 'previous-task.xml')) {
             $file = Join-Path $stage $name
             if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
         }
