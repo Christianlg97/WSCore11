@@ -559,7 +559,7 @@ MyProgress := GdiPillProgress(MyGui, ProgX, yOffset, ProgW, ProgH)
 ; TEXTO BAJO BARRA
 yOffset += ProgH + Round(ScreenH * 0.065)
 MyGui.SetFont("s" Round(ScreenH*0.041/2) " Bold cFFFFFF", FontText)
-StepText := MyGui.AddText("x0 y" yOffset " w" ScreenW " Center BackgroundTrans", "Preparando entorno...")
+StepText := MyGui.AddText("x0 y" yOffset " w" ScreenW " Center Background000000", "Preparando entorno...")
 
 ; ==============================
 ;  ANIMACIÓN DE PUNTOS "WAVE BOUNCE" - WINSLIM 11
@@ -1231,10 +1231,24 @@ for dot in dots
     dot.Visible := false
 
 MyGui.SetFont("s" Round(ScreenH*0.035/2) " cAAAAAA italic", "Segoe UI")
-ReminderText := MyGui.AddText("x0 y" dotYBase " w" ScreenW " Center BackgroundTrans", "(debes elegir una opción para continuar)")
+reminderLabel := MyGui.AddText("x0 y" dotYBase " w" ScreenW " Center Background000000 Hidden", "(debes elegir una opción para continuar)")
+labelInset := Max(3, Round(ScreenH * 0.005))
+reminderLabel.Move(, , Min(ScreenW, ThoriumTextWidth(reminderLabel) + 2 * labelInset))
+reminderLabel.GetPos(, &reminderY, &reminderW, &reminderH)
+reminderX := (ScreenW - reminderW) // 2
+reminderBitmap := ThoriumRenderTextImage([{Control: reminderLabel, Color: 0xAAAAAA, Flags: 0x0811}], reminderW, reminderH, reminderY)
+if reminderBitmap {
+    ; Mantener juntos el texto y su fondo al aparecer o desaparecer una tarjeta.
+    ReminderText := MyGui.AddPicture("x" reminderX " y" reminderY " w" reminderW " h" reminderH, "HBITMAP:" reminderBitmap)
+} else {
+    ReminderText := reminderLabel
+    ReminderText.Move(reminderX)
+    ReminderText.Visible := true
+}
 
 ; --- CONFIGURACIÓN DE BOTONES ---
 WinSetExStyle("-0x20", "ahk_id " MyGui.Hwnd)
+MyProgress.Pic.Opt("+0x04000000") ; WS_CLIPSIBLINGS
 
 BtnW := Round(ScreenW * 0.181)
 BtnH := Round(ScreenH * 0.046)
@@ -1279,17 +1293,24 @@ thoriumOptions := [
 
 popupPadding := Max(12, Round(ScreenH * 0.014))
 popupW := Min(ScreenW - 2 * Spacing, Max(BtnW, Round(ScreenH * 0.40)))
+; Reservar el área central para la pregunta y el recordatorio.
+questionW := Min(ScreenW, ThoriumTextWidth(StepText) + 2 * labelInset)
+StepText.Move((ScreenW - questionW) // 2, , questionW)
+centerTextW := Max(questionW, reminderW)
+sideLimit := (ScreenW - centerTextW) // 2 - Spacing
+popupFitsAtSide := sideLimit - Spacing >= Max(6 * popupPadding, Round(ScreenH * 0.24))
+if popupFitsAtSide
+    popupW := Min(popupW, sideLimit - Spacing)
+StepText.GetPos(, &questionY)
 popupFont := Max(1, Round(ScreenH * 0.0105 * 96 / A_ScreenDPI))
 popupBodyW := popupW - 2 * popupPadding
 popupLabelW := Round(popupBodyW * 0.16)
 popupLineGap := Max(4, Round(popupPadding * 0.3))
 popupSectionGap := Max(6, Round(popupPadding * 0.45))
 popupTextOptions := " w" popupBodyW " BackgroundTrans"
-popupDividerOptions := "xm y+" popupSectionGap " w" popupBodyW " h1 Background424448"
+popupDividerColor := 0x424448
+popupDividerOptions := "xm y+" popupSectionGap " w" popupBodyW " h1 Background" Format("{:06X}", popupDividerColor)
 cornerDiameter := Round(BtnH * 0.56)
-thoriumCardWindows := Map()
-thoriumCardPainter := ThoriumEraseCard.Bind(thoriumCardWindows, thoriumGraphite, cornerDiameter / 2)
-OnMessage(0x0014, thoriumCardPainter) ; WM_ERASEBKGND
 
 for index, option in thoriumOptions {
     buttonX := StartX + (BtnW + Spacing) * (index - 1)
@@ -1301,34 +1322,43 @@ for index, option in thoriumOptions {
     DllCall("comctl32\SetWindowSubclass", "Ptr", button.Hwnd, "Ptr", thoriumPainter, "UPtr", 1, "UPtr", font, "Int")
     DllCall("user32\InvalidateRect", "Ptr", button.Hwnd, "Ptr", 0, "Int", false)
 
-    ; Tarjeta del aviso, anclada encima de su botón.
-    popup := Gui("+AlwaysOnTop -Caption +ToolWindow +Owner" MyGui.Hwnd " +E0x08000020 -DPIScale")
+    ; Compartir la ventana principal evita descubrir sus textos al cerrar otra ventana.
+    popup := Gui("-Caption +0x04000000 +Parent" MyGui.Hwnd " -DPIScale")
     popup.BackColor := Format("{:06X}", ThoriumGray(thoriumGraphite.Bottom) & 0xFFFFFF)
-    thoriumCardWindows[popup.Hwnd] := true
     popup.MarginX := popupPadding
     popup.MarginY := popupPadding
-    popup.SetFont("s" (popupFont + 3) " w700 cFAFAFA", "Segoe UI")
-    popup.AddText("xm ym" popupTextOptions, "Thorium " option.Variant)
-    popup.SetFont("norm s" popupFont " cC9CCD1", "Segoe UI")
-    popup.AddText("xm y+" popupLineGap popupTextOptions, "Requiere " option.Variant " habilitado.")
+    cardRows := []
+    ThoriumAddCardText(popup, cardRows, "s" (popupFont + 3) " w700", "xm ym" popupTextOptions, "Thorium " option.Variant, 0xFAFAFA)
+    ThoriumAddCardText(popup, cardRows, "norm s" popupFont, "xm y+" popupLineGap popupTextOptions, "Requiere " option.Variant " habilitado.", 0xC9CCD1)
 
     for section in option.Families {
-        popup.AddText(popupDividerOptions)
-        popup.SetFont("s" popupFont " w700 cFAFAFA", "Segoe UI")
-        popup.AddText("xm y+" popupSectionGap " w" popupLabelW " BackgroundTrans", StrUpper(section[1]))
-        popup.SetFont("norm s" popupFont " cE9EAED", "Segoe UI")
-        popup.AddText("x+" popupLineGap " yp w" (popupBodyW - popupLabelW - popupLineGap) " BackgroundTrans", section[2])
+        cardRows.Push({Control: popup.AddText(popupDividerOptions), Color: popupDividerColor})
+        ThoriumAddCardText(popup, cardRows, "s" popupFont " w700", "xm y+" popupSectionGap " w" popupLabelW " BackgroundTrans", StrUpper(section[1]), 0xFAFAFA)
+        familyLayout := "x+" popupLineGap " yp w" (popupBodyW - popupLabelW - popupLineGap) " BackgroundTrans"
+        ThoriumAddCardText(popup, cardRows, "norm s" popupFont, familyLayout, section[2], 0xE9EAED)
     }
     if option.HasOwnProp("Note") {
-        popup.AddText(popupDividerOptions)
-        popup.SetFont("s" popupFont " w600 cFAFAFA", "Segoe UI")
-        popup.AddText("xm y+" popupSectionGap popupTextOptions, option.Note)
+        cardRows.Push({Control: popup.AddText(popupDividerOptions), Color: popupDividerColor})
+        ThoriumAddCardText(popup, cardRows, "s" popupFont " w600", "xm y+" popupSectionGap popupTextOptions, option.Note, 0xFAFAFA)
     }
     popup.Show("Hide AutoSize")
     popup.GetPos(, , &cardW, &cardH)
+    cardBitmap := ThoriumRenderTextImage(cardRows, cardW, cardH, 0, thoriumGraphite, cornerDiameter / 2)
+    if cardBitmap {
+        ; Picture toma el HBITMAP y lo libera cuando se destruye la tarjeta.
+        popup.AddPicture("x0 y0 w" cardW " h" cardH, "HBITMAP:" cardBitmap)
+        for row in cardRows
+            row.Control.Visible := false
+    }
     WinSetRegion("0-0 w" cardW " h" cardH " R" cornerDiameter "-" cornerDiameter, popup.Hwnd)
     popupX := Max(0, Min(buttonX, ScreenW - cardW - Spacing))
-    popupY := Max(0, BtnY - cardH - Spacing)
+    if popupFitsAtSide {
+        leftX := Min(popupX, sideLimit - cardW)
+        rightX := Max(popupX, ScreenW - sideLimit)
+        popupX := (popupX - leftX <= rightX - popupX) ? leftX : rightX
+    }
+    popupBottom := popupFitsAtSide ? BtnY : questionY
+    popupY := Max(0, popupBottom - cardH - Spacing)
     thoriumCards[button.Hwnd] := {Gui: popup, Position: "NA x" popupX " y" popupY}
 }
 
@@ -1345,7 +1375,9 @@ While (thoriumChoice = "") {
             thoriumCards[previousControl].Gui.Hide()
         if hoveredControl {
             card := thoriumCards[hoveredControl]
+            DllCall("user32\SetWindowPos", "Ptr", card.Gui.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013, "Int") ; HWND_TOP, conservar posición y tamaño
             card.Gui.Show(card.Position)
+            DllCall("user32\RedrawWindow", "Ptr", card.Gui.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x181, "Int") ; RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW
         }
     }
 
@@ -1363,16 +1395,87 @@ While (thoriumChoice = "") {
 }
 for , card in thoriumCards
     card.Gui.Destroy()
-OnMessage(0x0014, thoriumCardPainter, 0)
 
-ThoriumEraseCard(cardWindows, graphite, radius, dc, lParam, msg, hwnd) {
-    if !cardWindows.Has(hwnd)
-        return
+ThoriumTextWidth(control) {
+    dc := DllCall("user32\GetDC", "Ptr", control.Hwnd, "Ptr")
+    if !dc
+        return 0
 
-    rect := Buffer(16)
-    DllCall("user32\GetClientRect", "Ptr", hwnd, "Ptr", rect)
-    ThoriumPaintSurface(dc, rect, radius, graphite.Border, graphite.Top, graphite.Bottom)
-    return 1
+    font := DllCall("user32\SendMessageW", "Ptr", control.Hwnd, "UInt", 0x0031, "Ptr", 0, "Ptr", 0, "Ptr") ; WM_GETFONT
+    oldFont := font ? DllCall("gdi32\SelectObject", "Ptr", dc, "Ptr", font, "Ptr") : 0
+    try {
+        extent := Buffer(8, 0)
+        text := control.Text
+        DllCall("gdi32\GetTextExtentPoint32W", "Ptr", dc, "Str", text, "Int", StrLen(text), "Ptr", extent, "Int")
+        return NumGet(extent, 0, "Int")
+    } finally {
+        if oldFont
+            DllCall("gdi32\SelectObject", "Ptr", dc, "Ptr", oldFont, "Ptr")
+        DllCall("user32\ReleaseDC", "Ptr", control.Hwnd, "Ptr", dc)
+    }
+}
+
+ThoriumAddCardText(popup, rows, font, layout, text, color) {
+    popup.SetFont(font " c" Format("{:06X}", color), "Segoe UI")
+    rows.Push({Control: popup.AddText(layout, text), Color: color, Flags: 0x0810})
+}
+
+ThoriumRenderTextImage(rows, width, height, originY, graphite := 0, radius := 0) {
+    ; Dibujar fondo y texto en la misma superficie evita repintados independientes.
+    dc := DllCall("gdi32\CreateCompatibleDC", "Ptr", 0, "Ptr")
+    if !dc
+        return 0
+
+    bitmap := 0
+    rendered := false
+    try {
+        ; BITMAPINFOHEADER de 24 bits, de arriba hacia abajo y sin canal alfa.
+        bitmapInfo := Buffer(40, 0)
+        NumPut("UInt", bitmapInfo.Size, "Int", width, "Int", -height, "UShort", 1, "UShort", 24, bitmapInfo)
+        bitmap := DllCall("gdi32\CreateDIBSection", "Ptr", 0, "Ptr", bitmapInfo, "UInt", 0, "Ptr*", &bits := 0, "Ptr", 0, "UInt", 0, "Ptr")
+        if !bitmap
+            return 0
+        savedDC := DllCall("gdi32\SaveDC", "Ptr", dc, "Int")
+        if !DllCall("gdi32\SelectObject", "Ptr", dc, "Ptr", bitmap, "Ptr")
+            return 0
+
+        rect := Buffer(16, 0)
+        NumPut("Int", width, "Int", height, rect, 8)
+        if graphite {
+            ThoriumPaintSurface(dc, rect, radius, graphite.Border, graphite.Top, graphite.Bottom)
+        } else {
+            blackBrush := DllCall("gdi32\GetStockObject", "Int", 4, "Ptr") ; BLACK_BRUSH
+            DllCall("user32\FillRect", "Ptr", dc, "Ptr", rect, "Ptr", blackBrush)
+        }
+        DllCall("gdi32\SetBkMode", "Ptr", dc, "Int", 1) ; TRANSPARENT
+        for row in rows {
+            row.Control.GetPos(&x, &y, &w, &h)
+            y -= originY
+            NumPut("Int", x, "Int", y, "Int", x + w, "Int", y + h, rect)
+            ; COLORREF guarda el rojo en el byte bajo.
+            color := ((row.Color & 0xFF) << 16) | (row.Color & 0xFF00) | (row.Color >> 16)
+            text := row.Control.Text
+            if (text = "") {
+                brush := DllCall("gdi32\CreateSolidBrush", "UInt", color, "Ptr")
+                DllCall("user32\FillRect", "Ptr", dc, "Ptr", rect, "Ptr", brush)
+                DeleteObject(brush)
+                continue
+            }
+            font := DllCall("user32\SendMessageW", "Ptr", row.Control.Hwnd, "UInt", 0x0031, "Ptr", 0, "Ptr", 0, "Ptr") ; WM_GETFONT
+            if font
+                DllCall("gdi32\SelectObject", "Ptr", dc, "Ptr", font, "Ptr")
+            DllCall("gdi32\SetTextColor", "Ptr", dc, "UInt", color)
+            DllCall("user32\DrawTextW", "Ptr", dc, "Str", text, "Int", -1, "Ptr", rect, "UInt", row.Flags, "Int")
+        }
+        if savedDC
+            DllCall("gdi32\RestoreDC", "Ptr", dc, "Int", savedDC)
+        rendered := true
+        return bitmap
+    } finally {
+        DllCall("gdi32\DeleteDC", "Ptr", dc)
+        if (bitmap && !rendered)
+            DeleteObject(bitmap)
+    }
 }
 
 ThoriumDrawButton(buttons, hover, graphite, hwnd, msg, wParam, lParam, subclassId, font) {
@@ -1468,11 +1571,13 @@ CallbackFree(thoriumPainter)
 if bufferedPaintReady
     DllCall("uxtheme\BufferedPaintUnInit", "Int")
 ReminderText.Visible := false
+StepText.Move(0, , ScreenW)
 
 for dot in dots
     dot.Visible := true
 
 ; Restaurar click-through
+MyProgress.Pic.Opt("-0x04000000")
 WinSetExStyle("+0x20", "ahk_id " MyGui.Hwnd)
 
 if (thoriumChoice = "AVX512") {
