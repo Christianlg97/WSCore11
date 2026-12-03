@@ -307,7 +307,11 @@ WinSlimGuiCleanup(*) {
 ; ==========================================================
 
 Gdip_Startup(&token) {
+    ; Mantener GDI+ cargado mientras la interfaz pueda repintarse.
+    static gdiplusModule := DllCall("kernel32\LoadLibraryW", "Str", A_WinDir "\System32\gdiplus.dll", "Ptr")
     token := 0
+    if !gdiplusModule
+        return false
 
     si := Buffer(A_PtrSize = 8 ? 24 : 16, 0)
     NumPut("UInt", 1, si, 0)
@@ -1222,68 +1226,248 @@ if !DirExist(thoriumDir) {
 targetInstaller := ""
 cpuGrade := ""
 
-; --- OCULTAR PUNTOS PARA MOSTRAR LA SELECCIÓN ---
+; --- OCULTAR PUNTOS Y MOSTRAR RECORDATORIO ---
 for dot in dots
     dot.Visible := false
+
+MyGui.SetFont("s" Round(ScreenH*0.035/2) " cAAAAAA italic", "Segoe UI")
+ReminderText := MyGui.AddText("x0 y" dotYBase " w" ScreenW " Center BackgroundTrans", "(debes elegir una opción para continuar)")
 
 ; --- CONFIGURACIÓN DE BOTONES ---
 WinSetExStyle("-0x20", "ahk_id " MyGui.Hwnd)
 
-BtnW := Round(ScreenW * 0.185)
-BtnH := Round(ScreenH * 0.048)
+BtnW := Round(ScreenW * 0.181)
+BtnH := Round(ScreenH * 0.046)
 Spacing := Round(ScreenW * 0.010)
 TotalW := (BtnW * 4) + (Spacing * 3)
 StartX := (ScreenW - TotalW) // 2
-BtnY := Min(dotYBase + Round(ScreenH * 0.12), ScreenH - BtnH - Round(ScreenH * 0.01))
-ReminderY := BtnY - Round(ScreenH * 0.12)
-Avx512Y := ReminderY + Round(ScreenH * 0.04)
-ThoriumFontScale := 96 / A_ScreenDPI
-
-MyGui.SetFont("s" Round(ScreenH * 0.0175 * ThoriumFontScale) " cAAAAAA italic", "Segoe UI")
-ReminderText := MyGui.AddText("x0 y" ReminderY " w" ScreenW " Center BackgroundTrans", "Elige una opción para continuar.")
-
-MyGui.SetFont("norm s" Round(ScreenH * 0.01 * ThoriumFontScale) " cAAAAAA", "Segoe UI")
-Avx512Text := MyGui.AddText("x" StartX " y" Avx512Y " w" TotalW " Center BackgroundTrans",
-    "La opción «Procesador de última generación» requiere AVX-512 habilitado.`n"
-    . "Entre los Intel compatibles están los Core X (Skylake-X), el Core i3-8121U, los Core Ice Lake (10.ª gen.), Tiger Lake y Rocket Lake (11.ª gen.), así como los Xeon Scalable.`n"
-    . "En AMD, los Ryzen con Zen 4 o posterior son compatibles, como el Ryzen 5 7600 y el Ryzen 5 7640U.")
-Avx512Text.GetPos(, , , &Avx512H)
-BtnY := Max(BtnY, Avx512Y + Avx512H + Round(ScreenH * 0.012))
-
-MyGui.SetFont("s" Round(Min(ScreenH * 0.011, BtnW / 14) * ThoriumFontScale) " cFFFFFF", "Segoe UI")
-
-btn1 := MyGui.AddButton("x" StartX " y" BtnY " w" BtnW " h" BtnH, "PC/Portatil gaming potente")
-btn2 := MyGui.AddButton("x" StartX + (BtnW + Spacing) " y" BtnY " w" BtnW " h" BtnH, "PC/portatil estandard")
-btn3 := MyGui.AddButton("x" StartX + (BtnW + Spacing) * 2 " y" BtnY " w" BtnW " h" BtnH, "PC/Portátil antiguo")
-btn4 := MyGui.AddButton("x" StartX + (BtnW + Spacing) * 3 " y" BtnY " w" BtnW " h" BtnH " +0x2000", "Procesador de última generación")
-
-DllCall("uxtheme\SetWindowTheme", "Ptr", btn1.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
-DllCall("uxtheme\SetWindowTheme", "Ptr", btn2.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
-DllCall("uxtheme\SetWindowTheme", "Ptr", btn3.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
-DllCall("uxtheme\SetWindowTheme", "Ptr", btn4.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
+BtnY := Min(dotYBase + Round(ScreenH * 0.112), ScreenH - BtnH - Round(ScreenH * 0.020))
 
 global thoriumChoice := ""
-ThoriumChoice_Set(choice) {
+ThoriumChoice_Set(choice, *) {
     global thoriumChoice
     thoriumChoice := choice
 }
-btn1.OnEvent("Click", (*) => ThoriumChoice_Set("AVX2"))
-btn2.OnEvent("Click", (*) => ThoriumChoice_Set("AVX"))
-btn3.OnEvent("Click", (*) => ThoriumChoice_Set("SSE3"))
-btn4.OnEvent("Click", (*) => ThoriumChoice_Set("AVX512"))
+
+thoriumButtons := Map()
+thoriumCards := Map()
+thoriumHover := {Hwnd: 0, Progress: Map()}
+thoriumGraphite := {Top: 39, Bottom: 30, Border: 77}
+bufferedPaintReady := DllCall("uxtheme\BufferedPaintInit", "Int") = 0
+thoriumPainter := CallbackCreate(ThoriumDrawButton.Bind(thoriumButtons, thoriumHover, thoriumGraphite), , 6)
+
+buttonFont := Max(1, Round(Min(ScreenH * 0.011, BtnW / 14) * 96 / A_ScreenDPI))
+MyGui.SetFont("norm s" buttonFont " w600", "Segoe UI")
+thoriumOptions := [
+    {Label: "PC/Portatil gaming potente", Variant: "AVX2", Families: [
+        ["Intel", "Core de 4.ª a 14.ª gen. y Core Ultra, según el modelo."],
+        ["AMD", "Ryzen desde la serie 1000 y Ryzen AI. También A-Series con Excavator."]
+    ]},
+    {Label: "PC/portatil estandard", Variant: "AVX", Families: [
+        ["Intel", "Core de 2.ª y 3.ª gen. (Sandy Bridge e Ivy Bridge)."],
+        ["AMD", "FX con Bulldozer o Piledriver, y A-Series con Piledriver o Steamroller."]
+    ]},
+    {Label: "PC/Portátil antiguo", Variant: "SSE3", Families: [
+        ["Intel", "Desde Pentium 4 con SSE3 (Prescott) hasta Core de 1.ª gen., incluidos los Core 2."],
+        ["AMD", "Athlon 64 y Athlon 64 X2 desde la revisión E, y familias Phenom y Phenom II."]
+    ]},
+    {Label: "Procesador de última generación", Variant: "AVX-512", Families: [
+        ["Intel", "Core X (Skylake-X y Cascade Lake-X) y Xeon Scalable con AVX-512.`nCore i3-8121U (8.ª gen.), Core Ice Lake (10.ª), Tiger Lake y Rocket Lake (11.ª)."],
+        ["AMD", "Ryzen Zen 4 o posterior con AVX-512. Incluye series 7000 de escritorio, 7040 y 7045 móviles, 8000 con Zen 4 y 9000 con Zen 5."]
+    ], Note: "Para Ryzen con Zen 3, incluido el 5800X3D, elige AVX2."}
+]
+
+popupPadding := Max(12, Round(ScreenH * 0.014))
+popupW := Min(ScreenW - 2 * Spacing, Max(BtnW, Round(ScreenH * 0.40)))
+popupFont := Max(1, Round(ScreenH * 0.0105 * 96 / A_ScreenDPI))
+popupBodyW := popupW - 2 * popupPadding
+popupLabelW := Round(popupBodyW * 0.16)
+popupLineGap := Max(4, Round(popupPadding * 0.3))
+popupSectionGap := Max(6, Round(popupPadding * 0.45))
+popupTextOptions := " w" popupBodyW " BackgroundTrans"
+popupDividerOptions := "xm y+" popupSectionGap " w" popupBodyW " h1 Background424448"
+cornerDiameter := Round(BtnH * 0.56)
+thoriumCardWindows := Map()
+thoriumCardPainter := ThoriumEraseCard.Bind(thoriumCardWindows, thoriumGraphite, cornerDiameter / 2)
+OnMessage(0x0014, thoriumCardPainter) ; WM_ERASEBKGND
+
+for index, option in thoriumOptions {
+    buttonX := StartX + (BtnW + Spacing) * (index - 1)
+    button := MyGui.AddButton("x" buttonX " y" BtnY " w" BtnW " h" BtnH " +0x2000", option.Label)
+    thoriumButtons[button.Hwnd] := button
+    thoriumHover.Progress[button.Hwnd] := 0
+    button.OnEvent("Click", ThoriumChoice_Set.Bind(StrReplace(option.Variant, "-")))
+    font := DllCall("user32\SendMessageW", "Ptr", button.Hwnd, "UInt", 0x0031, "Ptr", 0, "Ptr", 0, "Ptr") ; WM_GETFONT
+    DllCall("comctl32\SetWindowSubclass", "Ptr", button.Hwnd, "Ptr", thoriumPainter, "UPtr", 1, "UPtr", font, "Int")
+    DllCall("user32\InvalidateRect", "Ptr", button.Hwnd, "Ptr", 0, "Int", false)
+
+    ; Tarjeta del aviso, anclada encima de su botón.
+    popup := Gui("+AlwaysOnTop -Caption +ToolWindow +Owner" MyGui.Hwnd " +E0x08000020 -DPIScale")
+    popup.BackColor := Format("{:06X}", ThoriumGray(thoriumGraphite.Bottom) & 0xFFFFFF)
+    thoriumCardWindows[popup.Hwnd] := true
+    popup.MarginX := popupPadding
+    popup.MarginY := popupPadding
+    popup.SetFont("s" (popupFont + 3) " w700 cFAFAFA", "Segoe UI")
+    popup.AddText("xm ym" popupTextOptions, "Thorium " option.Variant)
+    popup.SetFont("norm s" popupFont " cC9CCD1", "Segoe UI")
+    popup.AddText("xm y+" popupLineGap popupTextOptions, "Requiere " option.Variant " habilitado.")
+
+    for section in option.Families {
+        popup.AddText(popupDividerOptions)
+        popup.SetFont("s" popupFont " w700 cFAFAFA", "Segoe UI")
+        popup.AddText("xm y+" popupSectionGap " w" popupLabelW " BackgroundTrans", StrUpper(section[1]))
+        popup.SetFont("norm s" popupFont " cE9EAED", "Segoe UI")
+        popup.AddText("x+" popupLineGap " yp w" (popupBodyW - popupLabelW - popupLineGap) " BackgroundTrans", section[2])
+    }
+    if option.HasOwnProp("Note") {
+        popup.AddText(popupDividerOptions)
+        popup.SetFont("s" popupFont " w600 cFAFAFA", "Segoe UI")
+        popup.AddText("xm y+" popupSectionGap popupTextOptions, option.Note)
+    }
+    popup.Show("Hide AutoSize")
+    popup.GetPos(, , &cardW, &cardH)
+    WinSetRegion("0-0 w" cardW " h" cardH " R" cornerDiameter "-" cornerDiameter, popup.Hwnd)
+    popupX := Max(0, Min(buttonX, ScreenW - cardW - Spacing))
+    popupY := Max(0, BtnY - cardH - Spacing)
+    thoriumCards[button.Hwnd] := {Gui: popup, Position: "NA x" popupX " y" popupY}
+}
 
 ; Esperar selección
+hoverTick := A_TickCount
 While (thoriumChoice = "") {
-    Sleep 100
+    MouseGetPos(, , , &hoveredControl, 2)
+    if !thoriumButtons.Has(hoveredControl)
+        hoveredControl := 0
+    if (hoveredControl != thoriumHover.Hwnd) {
+        previousControl := thoriumHover.Hwnd
+        thoriumHover.Hwnd := hoveredControl
+        if previousControl
+            thoriumCards[previousControl].Gui.Hide()
+        if hoveredControl {
+            card := thoriumCards[hoveredControl]
+            card.Gui.Show(card.Position)
+        }
+    }
+
+    tick := A_TickCount
+    hoverStep := Max(0, tick - hoverTick) / 180
+    hoverTick := tick
+    for controlHwnd, progress in thoriumHover.Progress {
+        nextProgress := controlHwnd = hoveredControl ? Min(1, progress + hoverStep) : Max(0, progress - hoverStep)
+        if (nextProgress != progress) {
+            thoriumHover.Progress[controlHwnd] := nextProgress
+            DllCall("user32\InvalidateRect", "Ptr", controlHwnd, "Ptr", 0, "Int", false)
+        }
+    }
+    Sleep 15
+}
+for , card in thoriumCards
+    card.Gui.Destroy()
+OnMessage(0x0014, thoriumCardPainter, 0)
+
+ThoriumEraseCard(cardWindows, graphite, radius, dc, lParam, msg, hwnd) {
+    if !cardWindows.Has(hwnd)
+        return
+
+    rect := Buffer(16)
+    DllCall("user32\GetClientRect", "Ptr", hwnd, "Ptr", rect)
+    ThoriumPaintSurface(dc, rect, radius, graphite.Border, graphite.Top, graphite.Bottom)
+    return 1
+}
+
+ThoriumDrawButton(buttons, hover, graphite, hwnd, msg, wParam, lParam, subclassId, font) {
+    global WS_GuiClosing
+    if (msg = 0x0014 && !WS_GuiClosing) ; WM_ERASEBKGND, se cubre en WM_PAINT
+        return 1
+
+    ; Delegar el foco, las pulsaciones y los clics al botón nativo.
+    if (msg != 0x000F || WS_GuiClosing) ; WM_PAINT
+        return DllCall("comctl32\DefSubclassProc", "Ptr", hwnd, "UInt", msg, "UPtr", wParam, "Ptr", lParam, "Ptr")
+
+    paint := Buffer(A_PtrSize = 8 ? 72 : 64, 0) ; PAINTSTRUCT
+    dc := DllCall("user32\BeginPaint", "Ptr", hwnd, "Ptr", paint, "Ptr")
+    try {
+        rect := Buffer(16)
+        DllCall("user32\GetClientRect", "Ptr", hwnd, "Ptr", rect)
+        ; Pintar el fondo, el borde y el texto juntos para evitar destellos.
+        paintBuffer := DllCall("uxtheme\BeginBufferedPaint", "Ptr", dc, "Ptr", rect, "Int", 0, "Ptr", 0, "Ptr*", &bufferDC := 0, "Ptr")
+        try ThoriumPaintButton(buttons[hwnd].Text, hover.Progress[hwnd], graphite, hwnd, paintBuffer ? bufferDC : dc, font, rect)
+        finally {
+            if paintBuffer
+                DllCall("uxtheme\EndBufferedPaint", "Ptr", paintBuffer, "Int", true, "Int")
+        }
+    } finally DllCall("user32\EndPaint", "Ptr", hwnd, "Ptr", paint)
+    return 0
+}
+
+ThoriumPaintButton(text, hoverProgress, graphite, hwnd, dc, font, rect) {
+    width := NumGet(rect, 8, "Int")
+    height := NumGet(rect, 12, "Int")
+    pressed := DllCall("user32\SendMessageW", "Ptr", hwnd, "UInt", 0x00F2, "Ptr", 0, "Ptr", 0, "Ptr") & 0x0004 ; BST_PUSHED
+    focused := DllCall("user32\GetFocus", "Ptr") = hwnd
+    radius := height * 0.34
+    ; Fundido entre el grafito y el degradado blanco de WinSlimCenter.
+    eased := hoverProgress ** 2 * (3 - 2 * hoverProgress)
+    topTone := pressed ? 232 : graphite.Top + (250 - graphite.Top) * eased
+    bottomTone := pressed ? 204 : graphite.Bottom + (218 - graphite.Bottom) * eased
+    borderStart := focused ? 178 : graphite.Border
+    borderTone := pressed ? 232 : borderStart + (247 - borderStart) * eased
+    ; Cambiar el texto según la luminancia del fondo para mantener el contraste.
+    textColor := (topTone + bottomTone) / 2 >= 121 ? 0x00161616 : 0x00F4F4F4
+    ThoriumPaintSurface(dc, rect, radius, borderTone, topTone, bottomTone)
+
+    savedDC := DllCall("gdi32\SaveDC", "Ptr", dc, "Int")
+    if font
+        DllCall("gdi32\SelectObject", "Ptr", dc, "Ptr", font, "Ptr")
+    DllCall("gdi32\SetBkMode", "Ptr", dc, "Int", 1) ; TRANSPARENT
+    DllCall("gdi32\SetTextColor", "Ptr", dc, "UInt", textColor)
+    padding := Round(height * 0.22)
+    textRect := Buffer(16)
+    NumPut("Int", padding, "Int", 0, "Int", width - padding, "Int", height, textRect)
+    ; DT_NOPREFIX | DT_WORDBREAK | DT_CALCRECT
+    textH := DllCall("user32\DrawTextW", "Ptr", dc, "Str", text, "Int", -1, "Ptr", textRect, "UInt", 0x0C10, "Int")
+    NumPut("Int", Max(0, (height - textH) // 2), "Int", width - padding, "Int", height, textRect, 4)
+    ; DT_NOPREFIX | DT_WORDBREAK | DT_CENTER
+    DllCall("user32\DrawTextW", "Ptr", dc, "Str", text, "Int", -1, "Ptr", textRect, "UInt", 0x0811)
+    DllCall("gdi32\RestoreDC", "Ptr", dc, "Int", savedDC)
+}
+
+ThoriumPaintSurface(dc, rect, radius, borderTone, topTone, bottomTone) {
+    width := NumGet(rect, 8, "Int")
+    height := NumGet(rect, 12, "Int")
+    blackBrush := DllCall("gdi32\GetStockObject", "Int", 4, "Ptr") ; BLACK_BRUSH
+    DllCall("user32\FillRect", "Ptr", dc, "Ptr", rect, "Ptr", blackBrush)
+    if DllCall("gdiplus\GdipCreateFromHDC", "Ptr", dc, "Ptr*", &graphics := 0, "UInt")
+        return
+
+    Gdip_SetSmoothingMode(graphics, 4)
+    borderBrush := Gdip_BrushCreateSolid(ThoriumGray(borderTone))
+    Gdip_FillRoundedRectangle(graphics, borderBrush, 0, 0, width, height, radius)
+    Gdip_DeleteBrush(borderBrush)
+
+    gradientRect := Buffer(16, 0)
+    NumPut("Int", width, "Int", height, gradientRect, 8)
+    ; LinearGradientModeVertical, WrapModeTile
+    if DllCall("gdiplus\GdipCreateLineBrushFromRectI", "Ptr", gradientRect, "UInt", ThoriumGray(topTone), "UInt", ThoriumGray(bottomTone), "Int", 1, "Int", 0, "Ptr*", &fillBrush := 0, "UInt")
+        fillBrush := Gdip_BrushCreateSolid(ThoriumGray(topTone))
+    Gdip_FillRoundedRectangle(graphics, fillBrush, 1, 1, width - 2, height - 2, Max(1, radius - 1))
+    Gdip_DeleteBrush(fillBrush)
+    Gdip_DeleteGraphics(graphics)
+}
+
+ThoriumGray(level) {
+    return 0xFF000000 | (Round(level) * 0x010101)
 }
 
 ; --- RESTAURAR ESTADO ---
-btn1.Visible := false
-btn2.Visible := false
-btn3.Visible := false
-btn4.Visible := false
+for , button in thoriumButtons {
+    button.Visible := false
+    DllCall("comctl32\RemoveWindowSubclass", "Ptr", button.Hwnd, "Ptr", thoriumPainter, "UPtr", 1, "Int")
+}
+CallbackFree(thoriumPainter)
+if bufferedPaintReady
+    DllCall("uxtheme\BufferedPaintUnInit", "Int")
 ReminderText.Visible := false
-Avx512Text.Visible := false
 
 for dot in dots
     dot.Visible := true
