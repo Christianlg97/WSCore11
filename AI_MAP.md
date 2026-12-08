@@ -181,7 +181,7 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 | `StartupSoundHook/` | Reproduce `BootSound.wav` al inicio. |
 | `ForceLocks/` | Bloqueo de Cross-Device Resume. |
 | `DefenderControl/` | Binarios ON/OFF de Defender. |
-| `WinSlimToolbox/` | Acciones VBS de permisos, limpieza, hardware, Defender, hipervisor, timer y formateo. |
+| `WinSlimToolbox/` | Acciones VBS de permisos, limpieza, hardware, Defender, hipervisor, timer, formateo e iconos de la bandeja. `ShowTrayIcons.vbs /logon` corre en cada inicio de sesión desde `HKCU\...\Run\WinSlimTuner_TrayIcons`, activo por defecto vía `Reg-ops.reg` (también en el perfil Default); `HideTrayIcons.vbs` lo desactiva desde WinSlim Tuner®. |
 | `SysInternals/` | Handle, PsExec y EmptyStandbyList empaquetados. |
 | `Shortcuts/` | Accesos fijados por Open-Shell. |
 | `WSActivate/` | Hook manual que descarga y ejecuta código remoto; no forma parte de StartExperience. |
