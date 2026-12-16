@@ -98,7 +98,7 @@ Detalles que forman parte del contrato:
 | `WinSlimLauncher/autounattend.xml` | Respuesta de Windows Setup | Arquitectura, idioma, OOBE, autologon, índice de imagen y llamada a PreOOBE. |
 | `WinSlimLauncher/PreOOBE.cmd` | Preparación activa de specialize | Es la copia invocada por el XML. |
 | `Installer_Customize/$OEM$/$$/Setup/Scripts/PreOOBE.cmd` | Copia para árbol `$OEM$` | Actualmente es byte a byte idéntica a la anterior; mantenerlas sincronizadas. |
-| `WinSlimLauncher/PreOOBE.vbs` | Alternativa de preparación | No añade la exclusión específica de `DefenderOFF.exe` y no está conectada al XML. |
+| `WinSlimLauncher/PreOOBE.vbs` | Alternativa de preparación | No está conectada al XML. |
 | `WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs` | Puente entre sesiones | Registra el EXE para la sesión siguiente y fuerza el reinicio. |
 | `StarExperienceV3/StartExperienceV3.1.ahk` | Fuente principal | AutoHotkey v2, GUI GDI+, logging y secuencia de instalación. |
 | `WSCore/StartExperienceV3.exe` | Ejecutable desplegado | Es el artefacto que usa el flujo real. |
@@ -180,8 +180,7 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 | `SvcHostSplit/` | Calcula `SvcHostSplitThresholdInKB` desde la RAM instalada. |
 | `StartupSoundHook/` | Reproduce `BootSound.wav` al inicio. |
 | `ForceLocks/` | Bloqueo de Cross-Device Resume. |
-| `DefenderControl/` | Binarios ON/OFF de Defender. |
-| `WinSlimToolbox/` | Acciones VBS de permisos, limpieza, hardware, Defender, hipervisor, timer, formateo e iconos de la bandeja. `ShowTrayIcons.vbs /logon` corre en cada inicio de sesión desde `HKCU\...\Run\WinSlimTuner_TrayIcons`, activo por defecto vía `Reg-ops.reg` (también en el perfil Default); `HideTrayIcons.vbs` lo desactiva desde WinSlim Tuner®. |
+| `WinSlimToolbox/` | Acciones VBS de permisos, limpieza, hardware, hipervisor, timer, formateo e iconos de la bandeja. `ShowTrayIcons.vbs /logon` corre en cada inicio de sesión desde `HKCU\...\Run\WinSlimTuner_TrayIcons`, activo por defecto vía `Reg-ops.reg` (también en el perfil Default); `HideTrayIcons.vbs` lo desactiva desde WinSlim Tuner®. |
 | `SysInternals/` | Handle, PsExec y EmptyStandbyList empaquetados. |
 | `Shortcuts/` | Accesos fijados por Open-Shell. |
 | `WSActivate/` | Hook manual que descarga y ejecuta código remoto; no forma parte de StartExperience. |
@@ -244,15 +243,12 @@ Flujo esperado para un cambio:
 
 1. Editar `StarExperienceV3/StartExperienceV3.1.ahk`.
 2. Si se añade o elimina una fase normal, ajustar `ProgressMaxSteps`.
-3. Compilar con AutoHotkey v2 x64.
+3. Compilar con Ahk2Exe: base `AutoHotkey64.exe` v2.0.33, icono `StarExperienceV3/experience.ico` y compresión UPX (`/compress 2`), la misma configuración del EXE actual.
 4. Colocar el resultado desplegable en `WSCore/StartExperienceV3.exe`.
 5. Probar desde una copia completa de `WSCore` en una VM con snapshot.
 6. Revisar `C:\WSCore\Logs\StarExperience_Log.txt`, el estado efectivo del sistema y todos los reinicios.
 
-No asumir sincronía entre los EXE actuales:
-
-- `StarExperienceV3/StartExperienceV3.1.exe`: versión de archivo `2.0.28`, SHA-256 `3A8843B8…6DA3`.
-- `WSCore/StartExperienceV3.exe`: versión de archivo `2.0.30`, SHA-256 `643584AD…A13D`.
+`WSCore/StartExperienceV3.exe` está compilado desde el `StartExperienceV3.1.ahk` actual con esa configuración (versión de archivo `2.0.33`, SHA-256 `0A7CD0CB…338A`). Si se edita el AHK sin recompilar, dejan de corresponderse.
 
 ### PreOOBE
 

@@ -25,11 +25,6 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ^
  -Command "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) { Add-MpPreference -ExclusionPath 'C:\WSCore' -ErrorAction SilentlyContinue }" ^
  >nul 2>&1
 
-:: Exclusión específica de DefenderOFF.exe
-powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ^
- -Command "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) { Add-MpPreference -ExclusionPath 'C:\WSCore\Components\Hooks\DefenderControl\DefenderOFF.exe' -ErrorAction SilentlyContinue }" ^
- >nul 2>&1
-
 :: Deshabilitar User Choice Protection Driver (UCPD)
 sc.exe config UCPD start= disabled >nul 2>&1
 

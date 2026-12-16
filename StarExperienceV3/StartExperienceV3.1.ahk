@@ -676,6 +676,15 @@ UpdateStep("Aplicando Optimizaciones en el registro base... (WinSlim BrainBoost�
 RunTI('reg import "' components '\Hooks\REGops\Reg-ops.reg"')
 RunTI('regedit /s "' components '\Hooks\REGops\Reg-ops.reg"')
 
+; --- GPUs NVIDIA: HDCP desactivado (mejores latencias DPC del driver) ---
+; Antes iba en Reg-ops.reg con la subclave fija 0002, que no tiene por qué ser la GPU NVIDIA
+; (si no existía, se creaba vacía). Se aplica a la subclave de clase de cada GPU NVIDIA:
+; la que Windows asigna al dispositivo PCI VEN_10DE (aunque aún no tenga el driver de NVIDIA)
+; y la de cualquier adaptador cuyo driver sea de NVIDIA.
+; Sale con 1 solo si falla la escritura en alguna GPU NVIDIA (el acceso denegado a la
+; subclave protegida "Properties" al enumerar no cuenta como error).
+RunTI("powershell -NoProfile -ExecutionPolicy Bypass -Command `"$r=0; $k='HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'; $ids=@(Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match 'VEN_10DE' } | ForEach-Object { [string](Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Driver -ErrorAction SilentlyContinue).Data } | Where-Object { $_ } | ForEach-Object { ($_ -split '\\')[-1] }); Get-ChildItem -LiteralPath $k -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d{4}$' } | ForEach-Object { $p=Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue; if(($ids -contains $_.PSChildName) -or ([string]$p.ProviderName -match 'NVIDIA') -or ([string]$p.DriverDesc -match 'NVIDIA')){ try { Set-ItemProperty -LiteralPath $_.PSPath -Name 'RMHdcpKeyglobZero' -Value 1 -Type DWord -ErrorAction Stop } catch { $r=1 } } }; exit $r`"")
+
 ; --- Timers y TSC / boot (El sistema lo gestiona automaticamente, solo eliminamos los conflictos) ---
 UpdateStep("Optimizando temporizadores del sistema y Kernel... (WinSlim BrainBoost® Engine)")
 RunTI('bcdedit /deletevalue useplatformclock 2>nul')

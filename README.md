@@ -167,7 +167,7 @@ WSCore necesita elevación para modificar HKLM, servicios, BCD, energía, red y 
 
 La configuración **se aparta de la seguridad predeterminada de Windows**:
 
-- PreOOBE añade exclusiones de Defender para `C:\WSCore` y, en el CMD, `DefenderOFF.exe`; no se encontró retirada posterior en los scripts. StartExperience desactiva las tareas de escaneo programado y verificación de Defender.
+- PreOOBE añade la exclusión de Defender para `C:\WSCore`; no se encontró retirada posterior en los scripts. StartExperience desactiva las tareas de escaneo programado y verificación de Defender.
 - El REG solicita desactivar Tamper Protection y Smart App Control, y evita el cifrado automático del dispositivo. La aplicación efectiva de configuraciones protegidas debe verificarse en el sistema instalado.
 - Conserva `EnableLUA=1`, pero configura elevación silenciosa de administradores y desactiva el escritorio seguro para los avisos. El XML configura autologon de `Administrator` con contraseña vacía y `LogonCount=9999999`; no hay retirada explícita de ese autologon en el flujo revisado.
 - Hay uso de `ExecutionPolicy Bypass`, desbloqueo de archivos y herramientas opcionales que alteran permisos o eliminan datos. No son equivalentes a acciones de lectura.
@@ -190,7 +190,7 @@ Los binarios incluidos no deben confundirse con código propio ni con componente
 | Paquetes Microsoft Store | `Components/Store` | Provisionamiento y registro AppX, con XML asociados. |
 | 3DP Chip y Geek Uninstaller | `Components/Drivers`, `Uninstaller` | Herramientas auxiliares incluidas; identidad obtenida de metadatos de los EXE. |
 | Handle, PsExec y EmptyStandbyList | `Components/Hooks/SysInternals` | Utilidades incluidas; Toolbox referencia Handle y EmptyStandbyList. El nombre de carpeta no acredita la autoría de todos sus archivos. |
-| DefenderON/OFF y gadgets | `Components/Hooks/DefenderControl`, `Gadgets` | Interruptores binarios y paquete de instalación; procedencia/licencia no acreditada aquí de forma completa. |
+| Gadgets | `Gadgets` | Paquete de instalación; procedencia/licencia no acreditada aquí de forma completa. |
 
 WinSlim Update está incluido como versión de archivo **3.0.3.0**, con metadatos que reconocen WuMgr y DLL de interoperabilidad de Windows Update. La documentación local remite a su [repositorio independiente](https://github.com/Christianlg97/WinSlim-Update); esta revisión no equipara el binario a las fuentes de una revisión concreta de ese proyecto ni presupone que incluya UniGetUI.
 
@@ -216,7 +216,7 @@ El código actual prevalece sobre comentarios y documentación anterior. Para co
 
 **Limitaciones comprobadas de este árbol:**
 
-- Las copias de `StartExperienceV3.exe` en `StarExperienceV3` y `WSCore_DEV/WSCore` tienen SHA-256 distintos. No hay garantía de correspondencia entre ambas ni de que representen exactamente el AHK actual.
+- `StartExperienceV3.exe` (en `WSCore`) está compilado desde el `StartExperienceV3.1.ahk` actual; si se edita el AHK hay que recompilarlo (configuración en `AI_MAP.md`).
 - Se referencia `Components/Media/JPEGView/JPEGView.exe`, pero el archivo no está presente; las asociaciones se omiten si falta.
 - EXEfinder usa rutas de `C:\Users\Administrador`; varios hooks fijan `C:\WSCore`. La portabilidad a otros perfiles/unidades es limitada.
 - No existe rollback general ni recuperación transaccional ante una fase fallida; algunos scripts omiten errores o imprimen éxito sin comprobar todo el resultado.
