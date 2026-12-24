@@ -1,0 +1,1 @@
+Esta imagen, debe sustituirse dentro de la DLL "basebrd.dll", en la ruta (C:\Windows\Branding\Basebrd), desplegando IMG y reemplazando el recurso <123 : 1033>
