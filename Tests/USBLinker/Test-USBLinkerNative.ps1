@@ -185,6 +185,83 @@ try {
 
     # ---- Scenarios shared with Test-USBLinker.ps1 -------------------------------------------
 
+    Invoke-Test 'Native and fallback deadlines agree over an idle hour, bursts, resume and failures' {
+        $plan = New-MonitorSchedule
+        $native = New-Object WinSlim.USBLinker.MonitorSchedule
+        $checks = 0
+        $fullCount = 0
+        for ($now = 0L; $now -le 3600000; $now = $native.NextDue) {
+            $full = $now -ge $native.NextFull
+            if ($now) { $checks++; if ($full) { $fullCount++ } }
+            $native.Completed($now, $full, $true)
+            Complete-MonitorCheck $plan $now $full $true $true
+            Assert-Equal $plan.Probe $native.NextProbe 'Idle probe deadline mismatch.'
+            Assert-Equal $plan.Full $native.NextFull 'Full deadline mismatch.'
+        }
+        Assert-Equal 60 $checks 'A full check must replace a simultaneous probe.'
+        Assert-Equal 12 $fullCount 'Five-minute reconciliation.'
+        foreach ($time in 3600100,3600400) {
+            $native.Changed($time, $false)
+            Set-MonitorChange $plan $time $false
+        }
+        Assert-Equal 3600600 $native.NextDue 'Keep the earliest debounce deadline.'
+        foreach ($success in @($false,$false,$false,$false,$false,$false,$false,$true,$true,$true)) {
+            $now = $native.NextDue
+            $full = $now -ge $native.NextFull
+            $native.Completed($now, $full, $success)
+            Complete-MonitorCheck $plan $now $full $success $true
+            Assert-Equal $plan.Probe $native.NextProbe 'Settling or retry deadline mismatch.'
+            Assert-Equal $plan.Full $native.NextFull 'Recovery deadline mismatch.'
+        }
+        Assert-Equal 60000 ($native.NextDue - $now) 'Return to idle after stabilization.'
+        $native.Changed($now + 5, $true)
+        Assert-Equal ($now + 5) $native.NextDue 'Resume must request a full pass now.'
+    }
+    Invoke-Test 'Only volume notifications and automatic resume reach the native schedule' {
+        # Invoke this test instance's own procedure. No messages are broadcast to Windows.
+        $type = [WinSlim.USBLinker.Monitor].Assembly.GetType('WinSlim.USBLinker.DeviceWindow')
+        $proc = $type.GetMethod('WindowProcedure', [Reflection.BindingFlags]'Static,NonPublic')
+        $window = [Activator]::CreateInstance($type)
+        $data = [Runtime.InteropServices.Marshal]::AllocHGlobal(20)
+        try {
+            [Runtime.InteropServices.Marshal]::WriteInt32($data, 0, 20)
+            [Runtime.InteropServices.Marshal]::WriteInt32($data, 4, 5)
+            [void]$proc.Invoke($null, @([IntPtr]::Zero, [uint32]0x219, [IntPtr]0x8000, $data))
+            Assert-True (-not $window.TakeVolumeChange()) 'An unrelated interface is not a storage event.'
+            [Runtime.InteropServices.Marshal]::WriteInt32($data, 4, 2)
+            foreach ($code in 0x8000,0x8004) {
+                [void]$proc.Invoke($null, @([IntPtr]::Zero, [uint32]0x219, [IntPtr]$code, $data))
+                Assert-True ($window.TakeVolumeChange()) 'Volume arrival and removal must wake the monitor.'
+                Assert-True (-not $window.TakeVolumeChange()) 'A consumed signal must not retrigger.'
+            }
+            [void]$proc.Invoke($null, @([IntPtr]::Zero, [uint32]0x218, [IntPtr]18, [IntPtr]::Zero))
+            Assert-True $window.Resumed 'Automatic resume must wake the monitor.'
+        } finally {
+            [Runtime.InteropServices.Marshal]::FreeHGlobal($data)
+            $window.Dispose()
+        }
+    }
+    Invoke-Test 'Native probes notice missed SD changes and late fixed drives without a new letter' {
+        $m = New-Monitor
+        $sd = New-Drive 'Q:\' 'SD' 'Removable' $false
+        $ssd = New-Drive 'R:\' 'Storage' 'Fixed' $false
+        $drives = New-Object 'System.Collections.Generic.List[WinSlim.USBLinker.DriveSource]'
+        $drives.Add($sd)
+        $drives.Add($ssd)
+        1..3 | ForEach-Object { $snapshot = $m.GetDriveSnapshot($drives) }
+        Assert-True (-not [WinSlim.USBLinker.Monitor]::DrivesChanged($snapshot, $drives)) 'Empty reader is stable.'
+        $sd.Ready = $true
+        Assert-True ([WinSlim.USBLinker.Monitor]::DrivesChanged($snapshot, $drives)) 'An SD card was inserted.'
+        $snapshot = $m.GetDriveSnapshot($drives)
+        $sd.Ready = $false
+        Assert-True ([WinSlim.USBLinker.Monitor]::DrivesChanged($snapshot, $drives)) 'An SD card was removed.'
+        $sd.Ready = $true
+        $ssd.Ready = $true
+        Assert-True ([WinSlim.USBLinker.Monitor]::DrivesChanged($snapshot, $drives)) 'SSD is now ready.'
+        $snapshot = $m.GetDriveSnapshot($drives)
+        $drives[1] = New-Drive 'S:\' 'Storage' 'Fixed'
+        Assert-True ([WinSlim.USBLinker.Monitor]::DrivesChanged($snapshot, $drives)) 'Letter changed.'
+    }
     Invoke-Test 'Filter real system drive, VTOYEFI and unsupported types; keep Fixed data volumes' {
         $m = New-Monitor
         $m.SystemRoot = 'D:\'
@@ -616,6 +693,18 @@ try {
         Assert-Equal ("'" + $expected + "'") $versionAssignment.Right.Extent.Text 'Installer and binary versions must match.'
         Assert-True ($monitorLiteral.Value -match ('# WinSlim USBLinker monitor ' + [regex]::Escape($expected))) 'Fallback monitor header must carry the same version.'
         Assert-True ($monitorLiteral.Value -match "Engine = 'powershell'") 'Fallback monitor must identify its engine in ready.json.'
+        Assert-True ($monitorLiteral.Value.Contains("Version = '$expected'; Engine = 'powershell'")) 'Ready version must match.'
+        $updater = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Update-USBLinker.ps1'))
+        Assert-True ($updater.Contains("ExpectedVersion = '$expected'")) 'Updater must match the binary.'
+        $check = $installerAst.EndBlock.Statements | Where-Object {
+            $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq 'Get-NativePayloadIssue'
+        }
+        . ([scriptblock]::Create($check.Extent.Text))
+        $ProductVersion = $expected
+        $PayloadExe = $binary
+        Assert-True ($null -eq (Get-NativePayloadIssue)) 'Installer must accept this payload.'
+        $ProductVersion = '0.0'
+        Assert-True ($null -ne (Get-NativePayloadIssue)) 'Installer must reject a mismatched version.'
         $assembly = [Reflection.Assembly]::ReflectionOnlyLoadFrom($binary)
         $references = (@($assembly.GetReferencedAssemblies() | ForEach-Object { $_.Name } | Sort-Object)) -join ','
         Assert-Equal 'mscorlib,System' $references 'The monitor must load nothing beyond mscorlib and System.'

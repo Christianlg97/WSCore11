@@ -22,7 +22,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ExpectedVersion = '25.0'
+$ExpectedVersion = '25.1'
 $InstallPath = Join-Path $env:SystemDrive 'WSCore\Components\Hooks\USBLinker'
 $MonitorExe = Join-Path $InstallPath 'USBLinker.exe'
 $MonitorScript = Join-Path $InstallPath 'USB_Monitor.ps1'

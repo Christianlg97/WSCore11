@@ -75,7 +75,7 @@ Detalles que forman parte del contrato:
 │   └── Components/              # Aplicaciones, hooks, recursos e instaladores
 ├── Installer_Customize/         # Recursos/notas para personalizar WinPE
 ├── Wallpaper/                   # Copia de recursos de fondo
-├── Tests/                       # Pruebas y utilidades de USBLinker
+├── Tests/                       # Pruebas de USBLinker y del limpiador de shaders
 ├── .OLD/                        # Backups históricos versionados; no son fuente activa
 ├── Base/                        # ISO base local ignorada por Git
 ├── Builds/                      # Salidas locales ignoradas por Git
@@ -188,12 +188,12 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 
 ## 8. USBLinker
 
-USBLinker 25.0 es el único componente con suites automatizadas visibles en este repositorio.
+Los dos motores de USBLinker 25.1 comparten el manifiesto (`state.json`, formato 24.0), el mutex por usuario y `ready.json`.
 
-Tiene dos motores con el mismo comportamiento, que comparten manifiesto (`state.json`, formato 24.0), mutex por usuario y `ready.json`, de modo que cualquiera puede sustituir al otro:
+- **El motor nativo** `USBLinker.exe` se ejecuta en un único proceso sin consola. Recibe `WM_DEVICECHANGE` en una ventana oculta de nivel superior y atiende la reanudación mediante `WM_POWERBROADCAST`. Calcula SHA-256 con `bcrypt.dll` y solo carga `mscorlib` y `System`.
+- **El monitor PowerShell de respaldo** se incluye en el instalador como here-string. Usa WMI y depende de VBScript.
 
-- **Nativo (preferido):** `USBLinker.exe`, ~13 MB de memoria privada en un solo proceso, sin consola. Recibe `WM_DEVICECHANGE` en una ventana oculta de nivel superior y mantiene un sondeo de letras cada 3 s como red de seguridad. Calcula SHA-256 con `bcrypt.dll` y solo carga `mscorlib` y `System`.
-- **PowerShell (respaldo):** el monitor embebido en el instalador como here-string, ~75 MB entre `powershell.exe`, `wscript.exe` y `conhost.exe`. Usa WMI y depende de VBScript.
+Ambos motores agrupan avisos durante un máximo de 500 ms y revisan las unidades al reanudar el sistema. Tras un cambio hacen dos comprobaciones espaciadas 2 y 5 s. En reposo comprueban las letras y la disponibilidad de medios cada 60 s. La revisión completa cada 300 s sustituye al sondeo coincidente. Si falta la suscripción de volumen de WMI, PowerShell comprueba cada 3 s hasta recuperarla. Los errores se reintentan con esperas de 1, 2, 5, 15, 30 y hasta 60 s.
 
 El instalador:
 
@@ -218,7 +218,7 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\USBLinker\Test-USBLinkerNative.ps1
 ```
 
-La suite PowerShell contiene 26 casos, incluido un rechazo simulado del Programador de tareas. La nativa contiene 30 casos y comprueba la compatibilidad del manifiesto entre motores, `ready.json`, enlaces simbólicos, archivos de solo lectura y el binario versionado. Ambas usan temporales y no modifican el escritorio, el registro ni las tareas reales.
+La suite PowerShell contiene 30 casos, incluido un rechazo simulado del Programador de tareas. La nativa contiene 33 casos y comprueba la compatibilidad del manifiesto entre motores, `ready.json`, enlaces simbólicos, archivos de solo lectura y el binario versionado. Ambas usan temporales y no modifican el escritorio, el registro ni las tareas reales.
 
 Pruebas sobre una instalación real —estas sí mutan el sistema y piden elevación—:
 
@@ -307,12 +307,19 @@ La validación completa requiere una VM. No existe una prueba automatizada para 
 - Usar Git LFS para binarios grandes y verificar que el objeto esté hidratado.
 - Probar instalación, código de salida, ruta final y cleanup en VM.
 
+### Cambiar la limpieza de shaders
+
+- `WSCore/Components/Hooks/WinSlimToolbox/WinSlim_Ultra_CacheCleaner.vbs` es autónomo y usa UTF-16LE con BOM y CRLF. `CleanShaders` cuenta las raíces compartidas sin recorrerlas. `WriteShaderScript` genera un auxiliar de Windows PowerShell 5.1 solo para Steam.
+- Solo son candidatas las carpetas numéricas bajo `steamapps\shadercache`. Se contrastan las bibliotecas accesibles, los manifiestos, los directorios instalados y los perfiles locales. Para limpiar por inactividad, el manifiesto y al menos un perfil deben aportar fechas de uso válidas anteriores al límite de 90 días. Una señal reciente protege el juego o el archivo.
+- `%LOCALAPPDATA%\WinSlim\ShaderHistory.json` registra hasta 4096 juegos con caché, con un límite de 2 MB. Un huérfano debe haber figurado como instalado. La ausencia se confirma en dos ejecuciones separadas al menos 14 días. `/dryrun` respeta el historial. No se borran cachés de Steam si el cliente está abierto o falta una biblioteca.
+- Para validar, ejecutar `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\CacheCleaner\Test-ShaderCache.ps1`. La prueba aísla el paso de shaders y usa archivos sintéticos en una carpeta temporal.
+
 ### Cambiar USBLinker
 
 - Un cambio de comportamiento va en los dos motores: `USBLinker/USBLinker.cs` y el monitor embebido en `StorageLinker_Install.ps1`.
 - Tras editar el C#, recompilar con `USBLinker/Build-USBLinker.ps1` y versionar el `USBLinker.exe` resultante.
 - Si cambia la versión, actualizarla a la vez en `Monitor.ProductVersion` y los atributos de ensamblado del C#, en `$ProductVersion` y el monitor embebido del instalador, y en `$ExpectedVersion` de `Update-USBLinker.ps1`. La suite nativa comprueba que coincidan.
-- Ejecutar siempre las dos suites aisladas (26 + 30 casos).
+- Ejecutar siempre las dos suites aisladas (30 + 33 casos).
 - Ningún archivo del payload puede llevar la marca de la web (`Zone.Identifier`). WinSlim fija por directiva la política `Unrestricted`, que pide confirmación para scripts descargados, y el instalador oculto de StartExperience se quedaría esperando. Quitarla con `Unblock-File`; la suite nativa lo comprueba para el instalador y el binario.
 - Usar `Update-USBLinker.ps1` solo en una instalación de prueba y conservar la ruta de restauración.
 

@@ -1,4 +1,4 @@
-﻿// WinSlim USBLinker 25.0 - native monitor.
+﻿// WinSlim USBLinker 25.1 - native monitor.
 // C# 5 for the compiler bundled with .NET Framework 4.x; build with Build-USBLinker.ps1.
 // Behaviour mirrors the PowerShell monitor embedded in StorageLinker_Install.ps1, which the
 // installer keeps as a fallback. Both share the manifest, mutex and ready file: keep them in sync.
@@ -18,8 +18,8 @@ using System.Threading;
 [assembly: AssemblyDescription("WinSlim USBLinker: per-user storage shortcuts")]
 [assembly: AssemblyProduct("WinSlim USBLinker")]
 [assembly: AssemblyCompany("WinSlim")]
-[assembly: AssemblyVersion("25.0.0.0")]
-[assembly: AssemblyFileVersion("25.0.0.0")]
+[assembly: AssemblyVersion("25.1.0.0")]
+[assembly: AssemblyFileVersion("25.1.0.0")]
 
 namespace WinSlim.USBLinker
 {
@@ -36,6 +36,7 @@ namespace WinSlim.USBLinker
     {
         public string State; // Active, Excluded or Unknown.
         public string Label;
+        public bool? MediaReady; // Only removable drives and fixed drives still initializing.
 
         public DriveEntry(string state, string label)
         {
@@ -71,7 +72,7 @@ namespace WinSlim.USBLinker
 
     public class Monitor : IDisposable
     {
-        public const string ProductVersion = "25.0";
+        public const string ProductVersion = "25.1";
         public const string ManifestVersion = "24.0"; // Unchanged format, shared with the PowerShell monitor.
         private const string OwnerMarker = "WinSlim.USBLinker:";
         private const long MaxShortcutBytes = 1048576; // Owned shortcuts are ~2 KB; a larger file cannot match its hash.
@@ -341,6 +342,18 @@ namespace WinSlim.USBLinker
             return GetDriveSnapshot(drives);
         }
 
+        public static bool DrivesChanged(DriveSnapshot previous, IList<DriveSource> drives)
+        {
+            if (previous == null || !previous.Available || previous.Drives.Count != drives.Count) return true;
+            foreach (DriveSource drive in drives)
+            {
+                DriveEntry entry;
+                if (!previous.Drives.TryGetValue(drive.Name, out entry)) return true;
+                if (entry.MediaReady.HasValue && entry.MediaReady.Value != drive.IsReady) return true;
+            }
+            return false;
+        }
+
         public DriveSnapshot GetDriveSnapshot(IList<DriveSource> drives)
         {
             var snapshot = new DriveSnapshot();
@@ -355,11 +368,13 @@ namespace WinSlim.USBLinker
                     snapshot.Drives[root] = entry;
                     string type = drive.TypeName;
                     if (SamePath(root, SystemRoot) || !(SameText(type, "Removable") || SameText(type, "Fixed"))) continue;
-                    if (!drive.IsReady)
+                    bool ready = drive.IsReady;
+                    if (!ready || SameText(type, "Removable")) entry.MediaReady = ready;
+                    if (!ready)
                     {
                         int count;
                         NotReadyCounts.TryGetValue(root, out count);
-                        NotReadyCounts[root] = ++count;
+                        NotReadyCounts[root] = count = Math.Min(3, count + 1);
                         if (count < 3) entry.State = "Unknown";
                         continue;
                     }
@@ -831,6 +846,7 @@ namespace WinSlim.USBLinker
         private readonly IntPtr instance;
         private IntPtr handle;
         public bool VolumeChanged;
+        public bool Resumed;
         public bool SessionEnding;
 
         public DeviceWindow()
@@ -890,6 +906,11 @@ namespace WinSlim.USBLinker
                         if ((code == 0x8000 || code == 0x8004) && lParam != IntPtr.Zero && Marshal.ReadInt32(lParam, 4) == 2) self.VolumeChanged = true;
                         return new IntPtr(1);
                     }
+                    if (message == 0x0218 && wParam.ToInt64() == 18) // WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC
+                    {
+                        self.Resumed = true;
+                        return new IntPtr(1);
+                    }
                     if (message == 0x0011 /* WM_QUERYENDSESSION */) return new IntPtr(1);
                     if (message == 0x0016 /* WM_ENDSESSION */)
                     {
@@ -916,9 +937,42 @@ namespace WinSlim.USBLinker
         }
     }
 
+    // Monotonic milliseconds. The first event bounds a burst. Full passes also satisfy the probe.
+    public sealed class MonitorSchedule
+    {
+        private static readonly int[] Backoff = { 1000, 2000, 5000, 15000, 30000, 60000 };
+        private int failures;
+        private int settling;
+        public long NextFull { get; private set; }
+        public long NextProbe { get; private set; }
+        public long NextDue { get { return Math.Min(NextFull, NextProbe); } }
+
+        public void Changed(long now, bool resumed)
+        {
+            NextFull = Math.Min(NextFull, now + (resumed ? 0 : 500));
+            failures = 0;
+            settling = 2;
+        }
+
+        public void Completed(long now, bool full, bool success)
+        {
+            if (!success)
+            {
+                NextFull = Math.Min(full ? long.MaxValue : NextFull, now + Backoff[failures]);
+                failures = Math.Min(failures + 1, Backoff.Length - 1);
+                NextProbe = NextFull;
+                return;
+            }
+            failures = 0;
+            if (full) NextFull = now + 300000;
+            // A successful notification can precede mounting. Bound the follow-up probes.
+            NextProbe = now + (settling == 2 ? 2000 : settling == 1 ? 5000 : 60000);
+            if (settling > 0) settling--;
+        }
+    }
+
     internal static class Program
     {
-        private static readonly int[] RetryDelays = { 1, 2, 5 };
 
         [STAThread]
         private static int Main()
@@ -968,59 +1022,48 @@ namespace WinSlim.USBLinker
                 catch (Exception e) { monitor.WriteLog("No se pueden revisar los temporales: " + e.Message); }
                 monitor.Records = monitor.ReadState();
                 DateTime started = DateTime.UtcNow;
-                DateTime nextReconcile = started;
-                DateTime nextLetterPoll = started;
-                int retryIndex = 0;
-                string driveSignature = null;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var schedule = new MonitorSchedule();
+                DriveSnapshot previous = null;
                 bool statusWritten = false;
                 while (!window.SessionEnding)
                 {
-                    DateTime now = DateTime.UtcNow;
-                    if (window.TakeVolumeChange())
+                    long now = clock.ElapsedMilliseconds;
+                    if (window.TakeVolumeChange() || window.Resumed)
                     {
-                        // The earliest due time bounds debounce even if events keep arriving.
-                        DateTime due = now.AddMilliseconds(500);
-                        if (nextReconcile > due) nextReconcile = due;
-                        retryIndex = 0;
+                        schedule.Changed(now, window.Resumed);
+                        window.Resumed = false;
                     }
-                    if (now >= nextLetterPoll)
+                    if (now >= schedule.NextDue)
                     {
-                        // Cheap safety net for volume events that never arrive: drive letters plus
-                        // media presence in card readers. Labels are left to the periodic full pass.
+                        bool full = now >= schedule.NextFull;
+                        bool success = false;
                         try
                         {
-                            var current = new StringBuilder();
-                            foreach (DriveInfo drive in DriveInfo.GetDrives())
+                            var drives = new List<DriveSource>();
+                            foreach (DriveInfo drive in DriveInfo.GetDrives()) drives.Add(new SystemDrive(drive));
+                            if (!full && Monitor.DrivesChanged(previous, drives))
                             {
-                                current.Append(drive.Name);
-                                if (drive.DriveType == DriveType.Removable) current.Append(drive.IsReady ? '1' : '0');
+                                schedule.Changed(now, false);
+                                full = true;
                             }
-                            string signature = current.ToString();
-                            if (driveSignature != null && !string.Equals(signature, driveSignature, StringComparison.OrdinalIgnoreCase)) { nextReconcile = now; retryIndex = 0; }
-                            driveSignature = signature;
+                            if (full)
+                            {
+                                previous = monitor.GetDriveSnapshot(drives);
+                                success = monitor.Reconcile(previous);
+                                if (!statusWritten)
+                                {
+                                    monitor.WriteReady(sid, started);
+                                    statusWritten = true;
+                                }
+                            }
+                            else success = true;
                         }
-                        catch (Exception e) { monitor.WriteLog("No se pueden sondear las unidades: " + e.Message); }
-                        nextLetterPoll = now.AddSeconds(3);
+                        catch (Exception e) { monitor.WriteLog("No se pueden comprobar las unidades: " + e.Message); success = false; }
+                        schedule.Completed(clock.ElapsedMilliseconds, full, success);
                     }
-                    if (now >= nextReconcile)
-                    {
-                        bool success = monitor.Reconcile();
-                        if (!statusWritten)
-                        {
-                            try { monitor.WriteReady(sid, started); statusWritten = true; }
-                            catch (Exception e) { monitor.WriteLog("No se puede publicar el estado de arranque: " + e.Message); success = false; }
-                        }
-                        // Every pass is complete. Idle passes only catch label changes and missed
-                        // events; failures retry quickly, then once a minute until they clear.
-                        int delay;
-                        if (success) { retryIndex = 0; delay = 300; }
-                        else if (retryIndex < RetryDelays.Length) { delay = RetryDelays[retryIndex]; retryIndex++; }
-                        else delay = 60;
-                        nextReconcile = DateTime.UtcNow.AddSeconds(delay);
-                    }
-                    DateTime after = DateTime.UtcNow;
-                    double wait = Math.Min((nextReconcile - after).TotalMilliseconds, (nextLetterPoll - after).TotalMilliseconds);
-                    if (wait > 0) window.Wait((int)Math.Ceiling(wait));
+                    long wait = schedule.NextDue - clock.ElapsedMilliseconds;
+                    if (wait > 0) window.Wait((int)wait);
                     else window.Pump();
                 }
                 return 0;

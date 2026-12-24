@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 #Requires -RunAsAdministrator
 <#
-WinSlim USBLinker 25.0 installer; Windows PowerShell 5.1+.
+WinSlim USBLinker 25.1 installer; Windows PowerShell 5.1+.
 Run elevated during deployment. The monitor uses limited interactive-user rights.
 Engines, in order of preference:
   1. USBLinker.exe, the native monitor (~13 MB private memory, one process), shipped next to
@@ -17,7 +17,7 @@ Results are appended to %SystemDrive%\WSCore\Logs\USBLinker_Install.log.
 param([switch]$KeepInstaller)
 
 $ErrorActionPreference = 'Stop'
-$ProductVersion = '25.0'
+$ProductVersion = '25.1'
 $InstallLog = Join-Path $env:SystemDrive 'WSCore\Logs\USBLinker_Install.log'
 $InstallPath = Join-Path $env:SystemDrive 'WSCore\Components\Hooks\USBLinker'
 $MonitorExe = Join-Path $InstallPath 'USBLinker.exe'
@@ -29,7 +29,7 @@ $WscriptPath = Join-Path $env:WINDIR 'System32\wscript.exe'
 $PowerShellPath = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
 $MonitorContent = @'
-# WinSlim USBLinker monitor 25.0 - Windows PowerShell 5.1 fallback of USBLinker.exe
+# WinSlim USBLinker monitor 25.1 - Windows PowerShell 5.1 fallback of USBLinker.exe
 # Keep in sync with USBLinker\USBLinker.cs: same manifest, mutex, ready file and decisions.
 $ErrorActionPreference = 'Stop'
 $script:Records = @()
@@ -181,8 +181,11 @@ function Get-DriveSnapshot([object[]]$Drives) {
             $snapshot.Drives[$root] = $entry
             $type = [string]$drive.DriveType
             if ($root -eq $script:SystemRoot -or $type -notin @('Removable', 'Fixed')) { continue }
-            if (-not $drive.IsReady) {
-                $script:NotReadyCounts[$root] = 1 + [int]$script:NotReadyCounts[$root]
+            $ready = $drive.IsReady
+            if ($null -eq $ready) { throw 'No se pudo consultar la unidad.' }
+            if (-not $ready -or $type -eq 'Removable') { $entry.MediaReady = $ready }
+            if (-not $ready) {
+                $script:NotReadyCounts[$root] = [Math]::Min(3, 1 + [int]$script:NotReadyCounts[$root])
                 if ($script:NotReadyCounts[$root] -lt 3) { $entry.State = 'Unknown' }
                 continue
             }
@@ -340,10 +343,63 @@ function Invoke-Reconcile($Snapshot) {
     return (-not $script:NeedsRetry)
 }
 
+function Test-DrivesChanged($Previous, [object[]]$Drives) {
+    if (-not $Previous.Available -or $Previous.Drives.Count -ne $Drives.Count) { return $true }
+    foreach ($drive in $Drives) {
+        $entry = $Previous.Drives[$drive.Name]
+        if ($null -eq $entry -or ($null -ne $entry.MediaReady -and $entry.MediaReady -ne $drive.IsReady)) { return $true }
+    }
+    return $false
+}
+
+function New-MonitorSchedule {
+    return @{ Full = 0L; Probe = 0L; Failures = 0; Settling = 0; Backoff = @(1000, 2000, 5000, 15000, 30000, 60000) }
+}
+
+function Set-MonitorChange($Schedule, [long]$Now, [bool]$Resumed) {
+    if (-not $Resumed) { $Now += 500 }
+    $Schedule.Full = [Math]::Min([long]$Schedule.Full, $Now)
+    $Schedule.Failures = 0
+    $Schedule.Settling = 2
+}
+
+function Complete-MonitorCheck($Schedule, [long]$Now, [bool]$Full, [bool]$Success, [bool]$EventsAvailable) {
+    if (-not $Success) {
+        $due = $Now + $Schedule.Backoff[$Schedule.Failures]
+        if ($Full -or $due -lt $Schedule.Full) { $Schedule.Full = $due }
+        $Schedule.Failures = [Math]::Min($Schedule.Failures + 1, $Schedule.Backoff.Count - 1)
+        $Schedule.Probe = $Schedule.Full
+        return
+    }
+    $Schedule.Failures = 0
+    if ($Full) { $Schedule.Full = $Now + 300000 }
+    # Keep the original three-second protection only while WMI is unavailable.
+    $delay = if ($Schedule.Settling -eq 2) { 2000 } elseif (-not $EventsAvailable) { 3000 } elseif ($Schedule.Settling) { 5000 } else { 60000 }
+    $Schedule.Probe = $Now + $delay
+    if ($Schedule.Settling) { $Schedule.Settling-- }
+}
+
+function Receive-MonitorEvents($Schedule, [long]$Now) {
+    $events = @(Get-Event -SourceIdentifier ($sourceId + '*') -ErrorAction SilentlyContinue)
+    if (-not $events.Count) { return }
+    $resumed = $events.SourceIdentifier -contains $powerId
+    $events | Remove-Event -ErrorAction SilentlyContinue
+    Set-MonitorChange $Schedule $Now $resumed
+}
+
+function Wait-MonitorEvent([long]$Milliseconds) {
+    # Wait-Event takes integer seconds. Only the bounded debounce needs a sub-second wait.
+    if ($Milliseconds -le 0) { return }
+    if ($Milliseconds -le 500) { [Threading.Thread]::Sleep([int]$Milliseconds); return }
+    [void](Wait-Event -SourceIdentifier ($sourceId + '*') -Timeout ([int][Math]::Ceiling($Milliseconds / 1000.0)))
+}
+
 $mutex = $null
 $ownsMutex = $false
 $subscription = $null
 $sourceId = 'WinSlim.USBLinker.' + [Guid]::NewGuid().ToString('N')
+$powerId = $sourceId + '.Resume'
+$powerSubscription = $null
 $exitCode = 0
 try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -358,73 +414,65 @@ try {
     try { Clear-StaleTemporaryFiles } catch { Write-MonitorLog ('No se pueden revisar los temporales: ' + $_.Exception.Message) }
     $script:Records = @(Read-State)
     $started = [DateTime]::UtcNow
-    $nextSubscriptionAttempt = $started
-    $nextReconcile = $started
-    $retryDelays = @(1, 2, 5)
-    $retryIndex = 0
-    $nextLetterPoll = $started
-    $driveSignature = $null
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $schedule = New-MonitorSchedule
+    $nextSubscriptionAttempt = 0L
+    $previous = $null
     $statusWritten = $false
     while ($true) {
-        $now = [DateTime]::UtcNow
-        if ($null -eq $subscription -and $now -ge $nextSubscriptionAttempt) {
-            try {
-                Register-WmiEvent -Class Win32_VolumeChangeEvent -SourceIdentifier $sourceId -ErrorAction Stop | Out-Null
-                $subscription = Get-EventSubscriber -SourceIdentifier $sourceId -ErrorAction Stop
-            }
-            catch { Write-MonitorLog ('Eventos de volumen no disponibles; se usa el sondeo de unidades. ' + $_.Exception.Message) }
-            $nextSubscriptionAttempt = $now.AddMinutes(5)
-        }
-        $events = @(Get-Event -SourceIdentifier $sourceId -ErrorAction SilentlyContinue)
-        if ($events.Count -gt 0) {
-            $events | Remove-Event -ErrorAction SilentlyContinue
-            # The earliest due time bounds debounce even if events keep arriving.
-            $due = $now.AddMilliseconds(500)
-            if ($nextReconcile -gt $due) { $nextReconcile = $due }
-            $retryIndex = 0
-        }
-        if ($now -ge $nextLetterPoll) {
-            # Cheap safety net for volume events that never arrive: drive letters plus
-            # media presence in card readers. Labels are left to the periodic full pass.
-            try {
-                $current = New-Object Text.StringBuilder
-                foreach ($drive in [IO.DriveInfo]::GetDrives()) {
-                    [void]$current.Append($drive.Name)
-                    if ($drive.DriveType -eq [IO.DriveType]::Removable) { [void]$current.Append([int]$drive.IsReady) }
-                }
-                $current = $current.ToString()
-                if ($null -ne $driveSignature -and $current -ne $driveSignature) { $nextReconcile = $now; $retryIndex = 0 }
-                $driveSignature = $current
-            } catch { Write-MonitorLog ('No se pueden sondear las unidades: ' + $_.Exception.Message) }
-            $nextLetterPoll = $now.AddSeconds(3)
-        }
-        if ($now -ge $nextReconcile) {
-            $success = Invoke-Reconcile
-            if (-not $statusWritten) {
+        $now = $clock.ElapsedMilliseconds
+        if ($now -ge $nextSubscriptionAttempt) {
+            if ($null -eq $subscription) {
                 try {
-                    Write-AtomicJson $script:ReadyPath @{ PID = $PID; SID = $sid; SessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId; Version = '25.0'; Engine = 'powershell'; StartedUtc = $started.ToString('o') }
-                    $statusWritten = $true
-                } catch { Write-MonitorLog ('No se puede publicar el estado de arranque: ' + $_.Exception.Message); $success = $false }
+                    Register-WmiEvent -Class Win32_VolumeChangeEvent -SourceIdentifier $sourceId -ErrorAction Stop | Out-Null
+                    $subscription = Get-EventSubscriber -SourceIdentifier $sourceId -ErrorAction Stop
+                    $schedule.Full = $now
+                } catch { Write-MonitorLog ('Eventos de volumen no disponibles. ' + $_.Exception.Message) }
             }
-            # Every pass is complete. Idle passes only catch label changes and missed
-            # events; failures retry quickly, then once a minute until they clear.
-            if ($success) { $retryIndex = 0; $delay = 300 }
-            elseif ($retryIndex -lt $retryDelays.Count) { $delay = $retryDelays[$retryIndex]; $retryIndex++ }
-            else { $delay = 60 }
-            $nextReconcile = [DateTime]::UtcNow.AddSeconds($delay)
+            if ($null -eq $powerSubscription) {
+                try {
+                    Register-WmiEvent -Query 'SELECT * FROM Win32_PowerManagementEvent WHERE EventType = 18 OR EventType = 7' -SourceIdentifier $powerId -ErrorAction Stop | Out-Null
+                    $powerSubscription = Get-EventSubscriber -SourceIdentifier $powerId -ErrorAction Stop
+                } catch { Write-MonitorLog ('Eventos de reanudación no disponibles. ' + $_.Exception.Message) }
+            }
+            $nextSubscriptionAttempt = $now + 300000
         }
-        $wait = [Math]::Min(($nextReconcile - [DateTime]::UtcNow).TotalSeconds, ($nextLetterPoll - [DateTime]::UtcNow).TotalSeconds)
-        if ($wait -gt 0) {
-            # No event callback mutates files; this thread owns all state changes.
-            [void](Wait-Event -SourceIdentifier $sourceId -Timeout ([int][Math]::Max(1, [Math]::Ceiling($wait))))
+        # The private monitor session subscribes to two sources. Only its main thread touches files.
+        Receive-MonitorEvents $schedule $now
+        if ($now -ge $schedule.Full -or $now -ge $schedule.Probe) {
+            $full = $now -ge $schedule.Full
+            try {
+                $drives = [IO.DriveInfo]::GetDrives()
+                if (-not $full -and (Test-DrivesChanged $previous $drives)) {
+                    Set-MonitorChange $schedule $now $false
+                    $full = $true
+                }
+                if ($full) {
+                    $previous = Get-DriveSnapshot -Drives $drives
+                    $success = Invoke-Reconcile $previous
+                    if (-not $statusWritten) {
+                        Write-AtomicJson $script:ReadyPath @{ PID = $PID; SID = $sid; SessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId; Version = '25.1'; Engine = 'powershell'; StartedUtc = $started.ToString('o') }
+                        $statusWritten = $true
+                    }
+                } else { $success = $true }
+            } catch {
+                $success = $false
+                Write-MonitorLog ('No se pueden comprobar las unidades: ' + $_.Exception.Message)
+            }
+            Complete-MonitorCheck $schedule $clock.ElapsedMilliseconds $full $success ($null -ne $subscription)
         }
+        $due = [Math]::Min([long]$schedule.Full, [long]$schedule.Probe)
+        if ($null -eq $subscription -or $null -eq $powerSubscription) { $due = [Math]::Min($due, $nextSubscriptionAttempt) }
+        Wait-MonitorEvent ($due - $clock.ElapsedMilliseconds)
     }
 } catch {
     $exitCode = 1
     Write-MonitorLog ('Error fatal: ' + $_.Exception.Message)
 } finally {
-    if ($null -ne $subscription) { Unregister-Event -SourceIdentifier $sourceId -ErrorAction SilentlyContinue }
-    Get-Event -SourceIdentifier $sourceId -ErrorAction SilentlyContinue | Remove-Event -ErrorAction SilentlyContinue
+    foreach ($sourceIdToRemove in @($sourceId, $powerId)) {
+        Unregister-Event -SourceIdentifier $sourceIdToRemove -ErrorAction SilentlyContinue
+        Get-Event -SourceIdentifier $sourceIdToRemove -ErrorAction SilentlyContinue | Remove-Event -ErrorAction SilentlyContinue
+    }
     if ($null -ne $script:Shell) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($script:Shell) }
     if ($ownsMutex) {
         if ([IO.File]::Exists($script:ReadyPath)) { try { [IO.File]::Delete($script:ReadyPath) } catch { } }

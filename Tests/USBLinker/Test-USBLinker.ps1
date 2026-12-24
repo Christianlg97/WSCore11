@@ -143,6 +143,85 @@ try {
     [void][IO.Directory]::CreateDirectory($script:TestRoot)
     $script:TestShell = New-Object -ComObject WScript.Shell
 
+    Invoke-Test 'Idle checks coalesce at five minutes and WMI outages keep short protection' {
+        $plan = New-MonitorSchedule
+        $fullCount = 0
+        $checks = 0
+        for ($now = 0L; $now -le 3600000; $now = [Math]::Min($plan.Probe, $plan.Full)) {
+            $full = $now -ge $plan.Full
+            if ($now) { $checks++; if ($full) { $fullCount++ } }
+            Complete-MonitorCheck $plan $now $full $true $true
+        }
+        Assert-Equal 60 $checks 'One check per idle minute including full passes.'
+        Assert-Equal 12 $fullCount 'Twelve full passes an hour.'
+        Complete-MonitorCheck $plan 0 $true $true $false
+        Assert-Equal 3000 $plan.Probe 'A missing subscription must keep the original recovery time.'
+        Complete-MonitorCheck $plan 3000 $true $true $true
+        Assert-Equal 63000 $plan.Probe 'A recovered subscription should restore idle.'
+    }
+    Invoke-Test 'Only volume and resume events from this monitor wake and advance the fallback' {
+        $sourceId = 'WinSlim.Test.' + [guid]::NewGuid().ToString('N')
+        $powerId = $sourceId + '.Resume'
+        $other = 'Other.' + $sourceId
+        $plan = New-MonitorSchedule
+        Complete-MonitorCheck $plan 0 $true $true $true
+        try {
+            [void](New-Event -SourceIdentifier $other)
+            [void](New-Event -SourceIdentifier $sourceId)
+            Wait-MonitorEvent 1000
+            Receive-MonitorEvents $plan 100
+            Assert-Equal 600 $plan.Full 'Volume change handled.'
+            [void](New-Event -SourceIdentifier $powerId)
+            [void](New-Event -SourceIdentifier $sourceId)
+            Wait-MonitorEvent 1000
+            Receive-MonitorEvents $plan 200
+            Assert-Equal 200 $plan.Full 'Resume in a mixed burst must win.'
+            Assert-Equal 0 @(Get-Event -SourceIdentifier ($sourceId + '*') -ErrorAction SilentlyContinue).Count 'Consumed events must not spin the loop.'
+            Assert-Equal 1 @(Get-Event -SourceIdentifier $other).Count 'Leave unrelated events alone.'
+        } finally {
+            foreach ($id in @($sourceId,$powerId,$other)) { Remove-Event -SourceIdentifier $id -ErrorAction SilentlyContinue }
+        }
+    }
+    Invoke-Test 'Bounded debounce, settling, resume and capped recovery in the fallback' {
+        $plan = New-MonitorSchedule
+        Complete-MonitorCheck $plan 0 $true $true $true
+        Set-MonitorChange $plan 100 $false
+        Set-MonitorChange $plan 500 $false
+        Assert-Equal 600 $plan.Full 'A rapid burst must not postpone the first deadline.'
+        Complete-MonitorCheck $plan 600 $true $true $true
+        Assert-Equal 2600 $plan.Probe 'Check late mounts.'
+        Complete-MonitorCheck $plan 2600 $false $true $true
+        Assert-Equal 7600 $plan.Probe 'Last check for late mounts.'
+        Complete-MonitorCheck $plan 7600 $false $true $true
+        Assert-Equal 67600 $plan.Probe 'An empty reader must not keep polling rapidly.'
+        Set-MonitorChange $plan 9000 $true
+        Assert-Equal 9000 $plan.Full 'Resuming should reconcile immediately.'
+        foreach ($delay in 1000,2000,5000,15000,30000,60000,60000) {
+            $now = $plan.Full
+            Complete-MonitorCheck $plan $now $true $false $true
+            Assert-Equal $delay ($plan.Full - $now) 'Retry backoff.'
+        }
+        Complete-MonitorCheck $plan $plan.Full $true $true $true
+        Assert-Equal 0 $plan.Failures 'Success resets backoff.'
+    }
+    Invoke-Test 'An unchanged letter with a new SD card, a delayed SSD or a letter change triggers recovery' {
+        $sd = New-TestDrive 'Q:\' 'SD' 'Removable' $false
+        $ssd = New-TestDrive 'R:\' 'SSD' 'Fixed' $false
+        $drives = @($sd, $ssd)
+        1..3 | ForEach-Object { $snapshot = Get-DriveSnapshot -Drives $drives }
+        Assert-True (-not (Test-DrivesChanged $snapshot $drives)) 'An empty reader is stable.'
+        $sd.IsReady = $true
+        Assert-True (Test-DrivesChanged $snapshot $drives) 'Insertion was missed.'
+        $snapshot = Get-DriveSnapshot -Drives $drives
+        $sd.IsReady = $false
+        Assert-True (Test-DrivesChanged $snapshot $drives) 'Removal was missed.'
+        $sd.IsReady = $true
+        $ssd.IsReady = $true
+        Assert-True (Test-DrivesChanged $snapshot $drives) 'Slow fixed disk became ready.'
+        $snapshot = Get-DriveSnapshot -Drives $drives
+        $ssd.Name = 'S:\'
+        Assert-True (Test-DrivesChanged $snapshot $drives) 'A letter was reassigned.'
+    }
     Invoke-Test 'Filter real system drive, VTOYEFI and unsupported types; keep Fixed data volumes' {
         $script:SystemRoot = 'D:\'
         $snapshot = Get-DriveSnapshot -Drives @(
@@ -465,7 +544,7 @@ try {
         }, $true))
         Assert-True ($unregisterCalls.Count -gt 0) 'The monitor should dispose its event subscription.'
         foreach ($call in $unregisterCalls) {
-            Assert-True ($call.Extent.Text -match '-SourceIdentifier\s+\$sourceId') 'Event cleanup must target only the monitor subscription.'
+            Assert-True ($call.Extent.Text -match '-SourceIdentifier\s+\$sourceIdToRemove\b') 'Event cleanup must target only the monitor subscription.'
         }
     }
     Invoke-Test 'A scheduler launch rejection is reported before waiting for a process' {
