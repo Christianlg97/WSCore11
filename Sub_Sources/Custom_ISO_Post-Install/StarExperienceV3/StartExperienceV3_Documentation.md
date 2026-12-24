@@ -1,73 +1,48 @@
-# 🚀 WinSlim _Reborn_ 2026 — StartExperienceV3
+# WinSlim 11 · StartExperienceV3
 
-## 📝 Descripción General
-`StartExperienceV3.ahk` es el núcleo de la fase de post-instalación de **WinSlim _Reborn_ 2026**. Se trata de un script automatizado desarrollado en **AutoHotkey v2.0.21 x64** diseñado para configurar, optimizar y personalizar el sistema operativo de forma desatendida.
+[Proyecto](../../../README.md#arquitectura-y-wscore) · [Compilación y validación](../../../AI_MAP.md#9-compilación-integración-y-validación) · [Recursos visuales](../../../Custom_Visuals/README.md)
 
-El script integra optimizaciones de registro, instalación de software esencial, configuración de planes de energía y ajustes visuales premium, garantizando una experiencia de usuario fluida desde el primer inicio.
+[StartExperienceV3.1.ahk](StartExperienceV3.1.ahk) es el orquestador de postinstalación de WinSlim. Está escrito en AutoHotkey v2 para x64. La carpeta se llama `StarExperienceV3`, mientras que la fuente y el ejecutable comienzan por `StartExperience`.
 
----
+## Archivos de trabajo y despliegue
 
-## 🛠️ Arquitectura y Tecnologías
-- **Motor**: AutoHotkey v2 (x64) con interfaz gráfica nativa.
-- **Elevación de Privilegios**: Integra **NSudo** (`NSudoLG.exe`) para ejecutar comandos críticos con privilegios de **TrustedInstaller (TI)**.
-- **Resolución de Rutas**: Utiliza detección dinámica de `SysNative` para evitar la redirección `SysWOW64` en sistemas de 64 bits, asegurando el acceso directo a herramientas de `System32`.
-- **Logging en tiempo real**: Genera un archivo detallado `C:\WSCore\StarExperienceV3_LOG.txt` con la trazabilidad de cada comando ejecutado.
+| Elemento | Ubicación y uso |
+| --- | --- |
+| Fuente y recursos de desarrollo | `Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/` contiene el [AHK](StartExperienceV3.1.ahk), el [icono](experience.ico), un [logo de referencia](logo.png) y esta guía. |
+| Ejecutable | Compilar con Ahk2Exe x64 y guardar el resultado como [WSCore/StartExperienceV3.exe](../../../WSCore/StartExperienceV3.exe). El lanzador espera `C:\WSCore\StartExperienceV3.exe`. |
+| Logotipo en pantalla | El AHK lee [WSCore/Components/Visuals/Logo/logo.png](../../../WSCore/Components/Visuals/Logo/logo.png). Cambiar el PNG situado junto al AHK no modifica el logo desplegado. |
+| Aplicaciones y automatizaciones | [WSCore/Components](../../../WSCore/Components/) incluye los instaladores, temas, scripts y herramientas que invoca el motor. |
+| Dependencias | [WSCore/Dependencies](../../../WSCore/Dependencies/) contiene los runtimes, DirectX y los paquetes `sxs` de .NET Framework 3.5. |
 
----
+## Cómo se inicia
 
-## ⚙️ Funciones del Motor de Ejecución
-El script utiliza dos motores diferenciados para la gestión de permisos:
+1. Durante `specialize`, [autounattend.xml](../autounattend.xml) ejecuta `C:\Windows\Setup\Scripts\PreOOBE.cmd`. El [CMD de integración](../$OEM$/$$/Setup/Scripts/PreOOBE.cmd) registra `RunOnce\WSLauncher`. [PreOOBE_Backup](../PreOOBE_Backup/) conserva los respaldos.
+2. En el primer inicio de sesión, [wslauncher2.vbs](../../../WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs) comprueba el EXE, escribe `RunOnce\WSStartExperience` y reinicia. Si el EXE falta, devuelve `10`. Si falla la escritura del registro, devuelve `11`.
+3. En la sesión siguiente arranca StartExperience, solicita elevación cuando la necesita y prepara la interfaz de progreso. La instalación requiere elegir la variante de Thorium.
 
-### 1. `RunTI(cmd)` — Privilegios de TrustedInstaller
-- **Uso**: Comandos `BCD`, `PowerCfg`, `Dism`, `SchTasks`, `RegDelete` y cualquier modificación en `HKLM`.
-- **Evolución**: Implementa una sintaxis blindada con comillas simples que garantiza la compatibilidad con NSudo y CMD.
-- **Blindaje**: Detecta automáticamente si el comando ya incluye la extensión `.exe` para evitar duplicidad de nombres en la shell.
+## Fases de postinstalación
 
-### 2. `RunAdmin(cmd)` — Privilegios de Administrador
-- **Uso**: Comandos de usuario, copias de archivos (`XCopy`), instalaciones de aplicaciones (`Thorium`) y registros en `HKCU`.
-- **Evolución**: Diseñado para devolver `Status: 0` en el 100% de las operaciones de usuario mediante una sintaxis simplificada de CMD.
+`ProgressMaxSteps := 41` incluye «Hemos terminado». El aviso «Reiniciando...» muestra el 100 % sin incrementar el contador. Si se añade o quita una llamada normal a `UpdateStep`, ajustar el total.
 
----
+| Fase | Archivos y comportamiento |
+| --- | --- |
+| Registro y arranque | Importa [Reg-ops.reg](../../../WSCore/Components/Hooks/REGops/Reg-ops.reg) en varias fases, prepara el perfil Default y el usuario actual, ajusta BCD e importa [WinSlimBoost.pow](../../../WSCore/Components/PowerPlan/WinSlimBoost.pow). Las importaciones posteriores pueden sobrescribir valores anteriores. |
+| Memoria y servicios | Tras desactivar la hibernación, llama a [WinSlim_SmartPageFile.vbs](../../../WSCore/Components/Hooks/AutoPageFile/WinSlim_SmartPageFile.vbs) y a [SvchostSplit.cmd](../../../WSCore/Components/Hooks/SvcHostSplit/SvchostSplit.cmd). La tabla `servicesStartup` ajusta el inicio de siete servicios si existen. |
+| Red, tareas y dependencias | Aplica la configuración de red, Defender y tareas. Instala .NET Framework, Visual C++, .NET Desktop Runtime, DirectX y Java. |
+| Entorno del usuario | Configura Twinkle Tray, el [tema SlimBlack](../../../WSCore/Components/Visuals/Theme/), los sonidos y el [navegador](../../../WSCore/Components/Browser/). Continúa con Store, Lightshot, Open-Shell, [USBLinker](../../../WSCore/Components/Hooks/USBLinker/), EXEfinder, VLC y gadgets. |
+| Cierre | Reaplica el registro, limpia instaladores, temporales y registros del sistema, y programa la retirada de StartExperience mediante `RunOnce\WinSlim_CleanStartExperience`. |
 
-## 📦 Módulos Principales de Configuración
+### Menú Inicio de Open-Shell
 
-### 🔘 OpenShell — Menú de Inicio Clásico
-Tras múltiples fases de depuración, la instalación de OpenShell se ha delegado a un script especializado para garantizar el éxito en el 100% de los escenarios:
-- **OpenShellInstall.cmd**: Un script helper que gestiona la detención de procesos (`Explorer.exe`, `StartMenuExperienceHost.exe`), la instalación del MSI y la limpieza.
-- **Instalación Silenciosa**: Se instala únicamente el componente de Menú de Inicio.
-- **Carga de Perfil**: Importación instantánea del archivo `MenuSettings.xml` para aplicar el diseño WinSlim sin intervención del usuario.
-- **Blindaje de Shell**: El script asegura que el menú de inicio esté operativo antes de devolver el control a StartExperience, evitando el error 1603.
+[OpenShellInstall.cmd](../../../WSCore/Components/StartMenu/OpenShellInstall.cmd) detiene `explorer.exe` y `StartMenu.exe`, ejecuta `OpenShellSetup.msi` con `ADDLOCAL=StartMenu` e instala en `%SystemDrive%\WSCore\Components\StartMenu`. Copia los [accesos anclados](../../../WSCore/Components/Hooks/Shortcuts/) a `%AppData%\OpenShell\Pinned`, borra el MSI y vuelve a iniciar Explorer.
 
-### 🛠️ Configuración y Optimización de Servicios (WSSE Certified V11)
-- **Sincronización con Reg-ops.reg**: Aplica la configuración completa de los 227 servicios del sistema categorizados en Inicio Automático (43), Automático Retrasado (6), Manual (137) y Desactivado (41).
-- **Ejecución Atómica y Privilegios**: Despliega un lote atómico bajo privilegios de TrustedInstaller (`RunTI`) configurando tanto el Administrador de Control de Servicios (`sc.exe config` / `sc stop`) como el registro del sistema (`HKLM\SYSTEM\CurrentControlSet\Services`).
+[Settings.xml](../../../WSCore/Components/StartMenu/Settings.xml) y las [skins](../../../WSCore/Components/StartMenu/Skins/) se incluyen en la carpeta del menú. El CMD no llama a una importación explícita del XML. Verifica el menú, el perfil y los accesos en la sesión de prueba.
 
-### 💾 Optimización del Sistema (BCD & Power)
-- **Temporizadores TSC/Boot**: Desativa `disabledynamictick` y `useplatformclock` para minimizar la latencia del sistema.
-- **WinSlim Boost**: Importación y activación forzada de un plan de energía optimizado para alto rendimiento.
-- **SmartPageFile (G1+)**: Fase "Optimizando archivo de paginación", tras desactivar la hibernación. Ejecuta `Hooks\AutoPageFile\WinSlim_SmartPageFile.vbs` (sin argumentos) para fijar `C:\pagefile.sys` a un tamaño fijo calculado e instalar la tarea Adaptive Boot. Se aplica con el reinicio final; diagnóstico en `%ProgramData%\WinSlim\SmartPageFile\`.
+## Diagnóstico y pruebas
 
-### 🧩 Dependencias y Software
-- **AIO Runtimes**: Instalación silenciosa de .NET Framework 4.8.1, Visual C++ Redistributables (2005-2022), DirectX y Java.
-- **Navegador**: Instalación y limpieza automática de **Thorium Browser**.
-- **Visuales**: Aplicación de temas `.deskthemepack` y limpieza del historial de wallpapers.
+- El motor reemplaza `C:\WSCore\Logs\StarExperience_Log.txt` al arrancar. Guarda el registro antes de repetir una prueba. SmartPageFile escribe sus diagnósticos en `%ProgramData%\WinSlim\SmartPageFile\`.
+- `RunAdmin(cmd)` ejecuta el comando mediante `cmd.exe /c`. `RunTI(cmd)` utiliza [NSudoLC.exe](../../../WSCore/Components/Hooks/NSudo/) con `-U:T -P:E -Wait` y recurre al contexto de administrador si falta NSudo. Si editas el análisis de comandos, conserva el acceso a capturas mediante `m["exe"]` y `m["args"]`.
+- Ambos esperan al proceso y registran el código de salida. Marcan `0` como `OK`, los códigos distintos de cero como `ERROR` y una excepción de ejecución como `-1`. La secuencia puede continuar tras un fallo. Comprueba el resultado de cada componente.
 
----
-
-## 📊 Sistema de Logs y Depuración
-El archivo de log utiliza el siguiente código de estados para facilitar el mantenimiento:
-- **`Status: 0`**: Operación completada con éxito.
-- **`Status: 1`**: Aviso de sistema (el recurso ya existe o el comando fue denegado/bloqueado por procesos activos).
-- **`Status: -1`**: Error de sintaxis crítico o ejecutable no encontrado (corregido en V3 mediante `m["exe"]`).
-
----
-
-## ⚠️ NOTAS PARA DESARROLLO (DevNotes)
 > [!IMPORTANT]
-> **COMPILACIÓN**: El script **DEBE** compilarse obligatoriamente para arquitectura **x64**. Si se compila en x86, la resolución de rutas a `System32` fallará debido a la redirección de Windows.
-
-> [!TIP]
-> **SINTAXIS AHK v2**: Al realizar modificaciones en los motores de búsqueda `RegExMatch`, el acceso a grupos de captura nombrados debe realizarse mediante la sintaxis de corchetes `m["grupo"]`. El uso de propiedades directas `m.grupo` es inválido y causará que el script devuelva `Status: -1`.
-
----
-**WinSlim _Reborn_ 2026** — *Keep it Slim, Keep it Fast.*
+> Usa una copia completa de `WSCore/` en una VM con instantánea. El orquestador modifica el sistema, consume parte de la copia desplegada y reinicia el equipo. Para validar el arranque completo, prepara el medio siguiendo la [guía de despliegue](../../../README.md#despliegue).

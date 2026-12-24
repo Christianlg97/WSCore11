@@ -19,9 +19,9 @@ WinSlim configura Windows como un conjunto de subsistemas interdependientes: ser
 >
 > El objetivo es reducir actividad innecesaria y buscar un equilibrio entre latencia, frametime, multitarea, estabilidad y compatibilidad. Es una intención de diseño, no una garantía de rendimiento ni de compatibilidad universal.
 
-**Estado del código:** `R1.6 · P-3.0.4_111026 · Rev.04`, según `OEMInformation` en [Reg-ops.reg](WSCore_DEV/WSCore/Components/Hooks/REGops/Reg-ops.reg). Documentación contrastada con el árbol disponible el **13 de septiembre de 2026**; este identificador no acredita una publicación estable.
+**Versión declarada en el código** · `R1.6 · P-2.4.1_241226 · Rev.91` · `WS11OTA_2.4.1`. Los identificadores proceden de [OEMInformation en Reg-ops.reg](WSCore/Components/Hooks/REGops/Reg-ops.reg). La fecha de revisión del árbol es el **24 de diciembre de 2026**.
 
-[Arquitectura](#arquitectura-y-wscore) · [Cambios](#cambios-sobre-windows) · [Despliegue](#despliegue) · [Compatibilidad](#compatibilidad-y-trade-offs) · [Seguridad](#security-considerations) · [Changelog](#changelog) · [Desarrollo](#desarrollo)
+[Estructura](#estructura-del-repositorio) · [Arquitectura](#arquitectura-y-wscore) · [Cambios](#cambios-sobre-windows) · [Despliegue](#despliegue) · [Compatibilidad](#compatibilidad-y-trade-offs) · [Seguridad](#security-considerations) · [Changelog](#changelog) · [Desarrollo](#desarrollo)
 
 ## Filosofía
 
@@ -32,36 +32,78 @@ WinSlim configura Windows como un conjunto de subsistemas interdependientes: ser
 
 WinSlim configura el scheduler de Windows; no lo reemplaza. Este árbol no aporta una suite reproducible de benchmarks que permita prometer aumentos de FPS o reducciones cuantificadas de latencia.
 
+## Estructura del repositorio
+
+Para preparar la imagen, trabaja en [Sub_Sources](Sub_Sources/) y [Custom_Visuals](Custom_Visuals/). El contenido de [WSCore](WSCore/) se integra en `C:\WSCore`. Las pruebas y las fuentes de desarrollo se quedan fuera de ese directorio.
+
+```text
+.
+├── README.md
+├── AI_MAP.md
+├── LICENSE
+├── .OLD/                               # Plan de energía histórico
+├── Custom_Visuals/                     # Recursos de la ISO y de Windows
+│   ├── $OEM$/$$/Setup/Scripts/         # Segunda copia de integración de PreOOBE
+│   ├── Insignia_Winver/                # Insignia de Winver y del menú de apagado
+│   ├── Wallpaper/                      # Fondos por resolución
+│   └── Web/                            # Recursos de escritorio y bloqueo
+├── Sub_Sources/
+│   ├── Custom_ISO_Post-Install/
+│   │   ├── autounattend.xml            # Respuesta de Windows Setup
+│   │   ├── $OEM$/$$/Setup/Scripts/     # PreOOBE.cmd para la imagen
+│   │   ├── PreOOBE_Backup/             # Copias de referencia CMD y VBS
+│   │   └── StarExperienceV3/           # Fuente AHK, icono, logo y guía
+│   └── USBLinker/                      # Fuente C# y compilación del monitor
+├── Tests/
+│   ├── CacheCleaner/                   # Pruebas de limpieza de shaders
+│   └── USBLinker/                      # Pruebas y actualizador de desarrollo
+└── WSCore/
+    ├── StartExperienceV3.exe           # Orquestador de postinstalación
+    ├── Components/                     # Hooks, aplicaciones, temas y menú Inicio
+    └── Dependencies/                   # Runtimes, DirectX y paquetes sxs
+```
+
+| Para modificar… | Punto de entrada |
+| --- | --- |
+| El instalador, los fondos o la insignia | [Guía de recursos visuales](Custom_Visuals/README.md). El tema y el botón Inicio desplegados se encuentran en [Components/Visuals](WSCore/Components/Visuals/). |
+| El primer inicio de sesión | [Configuración de Setup](Sub_Sources/Custom_ISO_Post-Install/) y [WSLauncher](WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs). |
+| Las fases de postinstalación | [Guía de StartExperience](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3_Documentation.md) y [REGops](WSCore/Components/Hooks/REGops/Reg-ops.reg). |
+| El menú Inicio | [StartMenu](WSCore/Components/StartMenu/) contiene el instalador, el perfil y las skins de Open-Shell. Los accesos anclados proceden de [Hooks/Shortcuts](WSCore/Components/Hooks/Shortcuts/). |
+| El monitor de unidades | [Fuente de USBLinker](Sub_Sources/USBLinker/), [instalador y binario](WSCore/Components/Hooks/USBLinker/) y [pruebas](Tests/USBLinker/). |
+| El limpiador de cachés | [WinSlim Ultra Cache Cleaner](WSCore/Components/Hooks/WinSlimToolbox/WinSlim_Ultra_CacheCleaner.vbs) y [pruebas de shaders](Tests/CacheCleaner/). |
+
+[AI_MAP.md](AI_MAP.md) detalla las rutas de compilación y validación. La carpeta [.OLD](.OLD/) conserva una copia histórica del plan de energía. [.gitignore](.gitignore) excluye `Base/`, `Builds/`, `Updates/` y las ISO. Los instaladores grandes que gestiona Git LFS se definen en [.gitattributes](.gitattributes).
+
 ## Arquitectura y WSCore
 
-El payload [WSCore_DEV/WSCore](WSCore_DEV/WSCore) se prepara para desplegarse en `C:\WSCore`. El código principal es [StartExperienceV3.1.ahk](StarExperienceV3/StartExperienceV3.1.ahk), escrito para **AutoHotkey v2** y compilación **x64**. El nombre de su carpeta fuente es `StarExperienceV3`.
+El código del orquestador está en [StartExperienceV3.1.ahk](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3.1.ahk) con **AutoHotkey v2 x64**. La carpeta se llama `StarExperienceV3` y el ejecutable que carga Windows es `C:\WSCore\StartExperienceV3.exe`.
 
 ```mermaid
 flowchart TD
-    A[Windows Setup: autounattend.xml] --> B[specialize: activar Administrator]
+    A[Windows Setup: autounattend.xml] --> B[specialize: activar la cuenta de administrador]
     B --> C[PreOOBE.cmd: preparar registro y RunOnce]
-    C --> D[Reinicio solicitado por Windows Setup]
+    C --> D[Continuación de Windows Setup y OOBE]
     D --> E[Inicio de sesión: wslauncher2.vbs]
     E --> F[Registrar WSStartExperience y reiniciar]
     F --> G[Siguiente sesión: StartExperienceV3.exe]
-    G --> H[Registro, boot, energía, red y servicios]
+    G --> H[Registro, arranque, energía, red y servicios]
     H --> I[Dependencias, interfaz y aplicaciones]
     I --> J[Selección manual de variante de Thorium]
-    J --> K[Integraciones restantes, limpieza y ResetBase]
+    J --> K[Integraciones restantes, limpieza y RunOnce]
     K --> L[Reinicio final]
     L --> M[Escritorio con componentes y hooks de WSCore]
 ```
 
 | Elemento | Responsabilidad real |
 | --- | --- |
-| [autounattend.xml](WinSlimLauncher/autounattend.xml) | Selecciona arquitectura `amd64`, idioma `es-ES`, imagen índice 1 y cuenta `Administrator`; ejecuta PreOOBE en `specialize` con `WillReboot=Always`. |
-| [PreOOBE.cmd](WinSlimLauncher/PreOOBE.cmd) | Añade exclusiones de Defender, ajusta red/perfil Default y registra `RunOnce\WSLauncher`. El CMD no ejecuta por sí mismo el reinicio. |
-| [wslauncher2.vbs](WSCore_DEV/WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs) | Comprueba el EXE, registra `RunOnce\WSStartExperience` y fuerza otro reinicio. Devuelve 10 si falta el EXE y 11 si falla el registro. |
-| StartExperienceV3 | Presenta la interfaz, encadena operaciones y registra su ejecución. Hay **44 llamadas a `UpdateStep`**, incluida la finalización, frente a `ProgressMaxSteps := 46`. |
+| [autounattend.xml](Sub_Sources/Custom_ISO_Post-Install/autounattend.xml) | Selecciona arquitectura `amd64`, idioma `es-ES`, imagen índice 1 y autologon de `Administrador`. Ejecuta PreOOBE en `specialize`. |
+| [PreOOBE.cmd](Sub_Sources/Custom_ISO_Post-Install/$OEM$/$$/Setup/Scripts/PreOOBE.cmd) | Añade exclusiones de Defender, ajusta red/perfil Default y registra `RunOnce\WSLauncher`. El CMD no ejecuta por sí mismo el reinicio. |
+| [wslauncher2.vbs](WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs) | Comprueba el EXE, registra `RunOnce\WSStartExperience` y fuerza el reinicio. Devuelve 10 si falta el EXE y 11 si falla el registro. |
+| StartExperienceV3 | Presenta la interfaz, encadena operaciones y registra su ejecución. Cuenta 41 fases hasta «Hemos terminado». El aviso de reinicio queda fuera del contador. |
 | `RunAdmin` / `RunTI` | Ejecutan comandos con espera y registran códigos de salida. `RunTI` utiliza NSudoLC con `-U:T -P:E -Wait`; si falta NSudo, continúa con el contexto administrador disponible. |
 | `Components/Hooks` | Integra registro, paginación, agrupación de servicios, accesos directos, monitor de unidades y herramientas de mantenimiento. |
 
-[PreOOBE.vbs](WinSlimLauncher/PreOOBE.vbs) es una alternativa presente en el árbol; el XML actual llama al **CMD**. El proceso no es completamente desatendido: espera la elección de la variante de Thorium (**AVX2, AVX, SSE3 o AVX-512** para PCs con Ryzen Zen 4 o Intel Skylake-X).
+Windows Setup busca `C:\Windows\Setup\Scripts\PreOOBE.cmd`. [PreOOBE_Backup](Sub_Sources/Custom_ISO_Post-Install/PreOOBE_Backup/) conserva el CMD y la variante VBS como referencia. Durante la postinstalación el usuario elige la variante de Thorium compatible con su CPU (AVX2, AVX, SSE3 o AVX-512).
 
 ### Registro y diagnóstico
 
@@ -69,48 +111,20 @@ El motor crea `C:\WSCore\Logs\StarExperience_Log.txt`, con fecha, proceso, estad
 
 El REG se importa repetidamente: como máquina, sobre el usuario actual y mediante una copia que transforma HKCU para el perfil Default. Debe analizarse el orden completo de escrituras: la importación final puede sobrescribir valores aplicados antes por AHK. Por ejemplo, el AHK escribe `VisualFXSetting=2`, pero el REG reimportado contiene `3`.
 
-## Estructura del repositorio
-
-```text
-.
-├── README.md
-├── CHANGELOG.md
-├── LICENSE
-├── WinSlimLauncher/          # Unattend y preparación previa a OOBE
-├── StarExperienceV3/         # Fuente AHK, EXE y documentación del motor
-├── WSCore_DEV/WSCore/
-│   ├── StartExperienceV3.exe
-│   ├── Dependencies/        # Runtimes y paquetes de instalación
-│   └── Components/
-│       ├── Hooks/           # REGops, NSudo, Toolbox y automatizaciones
-│       ├── PowerPlan/       # WinSlimBoost.pow
-│       ├── Browser/         # Instaladores de Thorium
-│       ├── Store/           # Provisionamiento AppX
-│       ├── StartMenu/       # Open-Shell y configuración
-│       ├── Media/           # Instalador de VLC y sonido de inicio
-│       ├── Visuals/         # Tema, cursores, iconos y logotipo
-│       ├── WinSlimUpdate/   # Aplicación compilada y dependencias
-│       └── WinSlimCenter/   # Aplicación compilada
-├── Installer_Customize/     # Recursos y notas de personalización de WinPE
-└── Wallpaper/               # Fondos de pantalla
-```
-
-El workspace también contiene `Base/`, `Builds/`, `Updates/` y `DOCUMENTACIÓN/`, **excluidos por [.gitignore](.gitignore)**. Hay imágenes ISO y paquetes OTA locales; no deben confundirse con el conjunto de fuentes destinado a GitHub. [.gitattributes](.gitattributes) configura Git LFS para determinados binarios, incluidos instaladores de Thorium y `dotnetfx35.exe`.
-
 ## Cambios sobre Windows
 
-Las referencias principales son el [orquestador AHK](StarExperienceV3/StartExperienceV3.1.ahk) y [REGops](WSCore_DEV/WSCore/Components/Hooks/REGops/Reg-ops.reg). La tabla describe lo que solicitan; la aceptación y el efecto de cada ajuste dependen de Windows, las directivas y el hardware.
+Las referencias principales son el [orquestador AHK](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3.1.ahk) y [REGops](WSCore/Components/Hooks/REGops/Reg-ops.reg). El efecto de los ajustes de la tabla depende de Windows, las directivas y el hardware.
 
 | Área | Implementación actual |
 | --- | --- |
-| **Servicios** | Cuatro listas AHK: 43 automáticos, 6 diferidos, 166 manuales y 41 deshabilitados. Normaliza `DelayedAutostart`, aplica `sc.exe config` y detiene WSearch. El REG vuelve a escribir configuraciones de servicios. |
-| **Scheduler / MMCSS** | `Win32PrioritySeparation=0x26`; perfil multimedia `Games` con prioridad 7 y categoría `Medium`; `SystemResponsiveness=10`, `NetworkThrottlingIndex=0xFFFFFFFF` y `NoLazyMode=1`. |
+| **Servicios** | La tabla `servicesStartup` del AHK comprueba cada servicio antes de modificar `Start`. Solicita inicio manual para `MapsBroker` y `StorSvc` y deshabilita `CscService`, `DiagTrack`, `SharedAccess`, `whesvc` y `WSearch`. Revisar también el REG. |
+| **Scheduler / MMCSS** | `Win32PrioritySeparation=0x26`; perfil multimedia `Games` con prioridad 2 y categoría `Medium`; `SystemResponsiveness=10`, `NetworkThrottlingIndex=0xFFFFFFFF` y `NoLazyMode=1`. |
 | **Red** | Auto-Tuning normal, heurísticas desactivadas, Fast Open/fallback y RSS/RSC/checksum offload. Intenta desactivar EEE si el controlador expone `*EEE`; deshabilita únicamente `ms_implat` en adaptadores físicos no deshabilitados. |
-| **Energía y memoria** | Importa y activa `WinSlimBoost.pow`; desactiva hibernación, Fast Startup y Power Throttling. AutoPageFile fija un archivo de paginación según RAM, entre 8 y 32 GiB, y se registra en Run. SvcHostSplit calcula el umbral según RAM. |
-| **Boot y temporizadores** | Elimina overrides de reloj/TSC y termina estableciendo `hypervisorlaunchtype off` y `disabledynamictick yes`. La solicitud de 1 ms es una herramienta opcional de Toolbox, no una fase permanente de instalación. |
-| **Gráficos** | Solicita HAGS (`HwSchMode=2`), ajustes de presentación/VRR y Auto HDR desactivado. El REG actual incluye `DisableMultiplaneOverlay=1` y `OverlayTestMode=5`, dirigidos a desactivar MPO. |
+| **Energía y memoria** | Importa y activa `WinSlimBoost.pow`; desactiva hibernación, Fast Startup y Power Throttling. [SmartPageFile](WSCore/Components/Hooks/AutoPageFile/) evalúa RAM, disco y volcado para ajustar la paginación y gestiona la tarea Adaptive Boot. SvcHostSplit calcula el umbral según RAM. |
+| **Boot y temporizadores** | Elimina los valores BCD de reloj, TSC y `disabledynamictick`. Configura `hypervisorlaunchtype off`. La solicitud de 1 ms es una herramienta opcional de Toolbox, no una fase permanente de instalación. |
+| **Gráficos** | Solicita HAGS (`HwSchMode=2`), ajustes de presentación/VRR y Auto HDR desactivado. |
 | **Interfaz y aplicaciones** | Tema SlimBlack, Open-Shell, preferencias de Explorer, ajustes de Game Bar/captura, políticas de privacidad y menús de WinSlim Toolbox. Incluye una excepción de segundo plano para Xbox Accessories. |
-| **Actualizaciones** | Desactiva actualización automática y tareas de escaneo, mantiene `wuauserv` manual y ofrece WinSlim Update como aplicación separada. No equivale al funcionamiento predeterminado de Windows Update. |
+| **Actualizaciones** | Configura `NoAutoUpdate=1`, desactiva la tarea Schedule Scan y ofrece WinSlim Update como aplicación separada. No equivale al funcionamiento predeterminado de Windows Update. |
 
 MMCSS prioriza **threads de aplicaciones que participan en sus tareas multimedia**; no reserva automáticamente el 90 % de CPU para todos los juegos ni elimina esperas de disco, GPU o sincronización. Los valores presentes tampoco demuestran que todos los parámetros tengan efecto en Windows actual. Véase el [contrato de MMCSS de Microsoft](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service).
 
@@ -118,7 +132,7 @@ En red, el comentario AHK indica que no fuerza ECN, pero el REG escribe `EcnCapa
 
 ### Componentes e integraciones
 
-StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET Desktop Runtime 8/9/10, DirectX y Java, además de Thorium, Twinkle Tray, Lightshot, Open-Shell, VLC y gadgets. Store se provisiona mediante [Add-Store.cmd](WSCore_DEV/WSCore/Components/Store/Add-Store.cmd) y paquetes AppX locales.
+StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET Desktop Runtime 8/9/10, DirectX y Java, además de Thorium, Twinkle Tray, Lightshot, Open-Shell, VLC y gadgets. Store se provisiona mediante [Add-Store.cmd](WSCore/Components/Store/Add-Store.cmd) y paquetes AppX locales.
 
 - **StorageLinker (USBLinker 25.1)** mantiene los accesos directos del escritorio mediante eventos de Windows. Comprueba las unidades cada 60 segundos en reposo y las revisa en detalle cada cinco minutos. Crea una tarea de inicio de sesión para el monitor nativo `USBLinker.exe`. Si el binario no arranca, instala el monitor PowerShell de respaldo.
 - **EXEfinder:** recorre unidades disponibles distintas de C: y crea accesos a ejecutables. No es un sustituto del índice de Windows Search.
@@ -133,29 +147,30 @@ StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET D
 > [!IMPORTANT]
 > Este árbol contiene fuentes y payloads utilizados para preparar una imagen de WinSlim. **No ofrece un instalador general para aplicar WSCore a cualquier Windows existente ni un proceso completo de construcción de ISO con un solo comando.**
 
-El contrato de integración verificable es:
+### Preparación de la imagen
 
-1. Preparar una imagen Windows x64 y sus paquetes compatibles. El XML utiliza `es-ES` e índice 1; no fija una build base de Windows que permita reproducir por sí sola la imagen original.
-2. Compilar `StarExperienceV3/StartExperienceV3.1.ahk` con AutoHotkey v2 x64 y colocar el resultado como `WSCore_DEV/WSCore/StartExperienceV3.exe`.
-3. Integrar el contenido de `WSCore_DEV/WSCore` en `C:\WSCore` de la imagen destino, `PreOOBE.cmd` en `C:\Windows\Setup\Scripts` y el archivo de respuesta en el medio de instalación.
-4. Arrancar Windows Setup y dejar continuar la cadena de OOBE, inicios de sesión y reinicios. Elegir una variante de Thorium compatible con la CPU cuando se solicite.
-5. Revisar el log de WSCore y el estado efectivo tras el reinicio final.
+1. Preparar una imagen Windows x64 compatible con el idioma `es-ES` y el índice `1` del XML. Comprobar los objetos de Git LFS con `git lfs ls-files`.
+2. Si se ha modificado el AHK o el C#, seguir las [instrucciones de compilación](AI_MAP.md#9-compilación-integración-y-validación) y actualizar el ejecutable correspondiente en `WSCore/`.
+3. Integrar los archivos de la tabla en el medio o en la imagen de destino. Para los fondos y la insignia, seguir la [guía de personalización](Custom_Visuals/README.md).
+4. Arrancar la ISO en una máquina virtual, completar OOBE y elegir la variante de Thorium. Revisar `C:\WSCore\Logs\StarExperience_Log.txt` y el estado del sistema después del último reinicio.
 
-Las [notas de personalización](Installer_Customize/Documentación.txt) describen trabajo manual con NTLite y Resource Hacker. No acreditan que sustituir archivos del instalador permita ejecutar cualquier versión de Windows en cualquier CPU.
+| Origen en el repositorio | Destino |
+| --- | --- |
+| [autounattend.xml](Sub_Sources/Custom_ISO_Post-Install/autounattend.xml) | Raíz del medio de instalación. |
+| [Árbol `$OEM$` de postinstalación](Sub_Sources/Custom_ISO_Post-Install/$OEM$/) | `sources\$OEM$` del medio. Debe quedar `C:\Windows\Setup\Scripts\PreOOBE.cmd` en Windows. |
+| [Contenido de WSCore](WSCore/) | `C:\WSCore` en la imagen, con `StartExperienceV3.exe` directamente en esa carpeta. |
 
-La ejecución consume parte del payload: elimina instaladores, vacía `Dependencies`, borra `Store`, limpia temporales y ejecuta DISM. No debe tratarse como una operación de configuración reversible o idempotente sobre una instalación de trabajo.
+El orquestador consume la copia desplegada. Elimina instaladores, vacía `Dependencies`, borra `Components\Store` y limpia temporales y registros. Probar siempre con una copia y conservar una instantánea para repetir la instalación.
 
 ## Compatibilidad y trade-offs
 
 | Configuración verificada | Objetivo | Consecuencia o límite |
 | --- | --- | --- |
 | Hipervisor desactivado; VBS desactivado por registro | Cambiar el entorno de virtualización y ejecución | Afecta Hyper-V, WSL2, Sandbox y Docker cuando depende de esos motores. El interruptor AUTO solo cambia BCD: no instala componentes ni revierte todas las políticas. [Referencia WSL](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting). |
-| SysMain, WSearch y Prefetch desactivados | Reducir actividad de fondo | Se pierde indexación y precarga; algunas cargas pueden empeorar. |
+| `WSearch` deshabilitado y `EnablePrefetcher=0` | Reducir actividad de fondo | Puede afectar a la indexación y a los tiempos de carga. |
 | Plan Boost y ahorro energético restringido | Priorizar respuesta | El `.pow` contiene CPU mínima AC de 100 % y boost AC=2/DC=4; no es un perfil uniforme AC/DC. Puede aumentar consumo y temperatura. |
-| `WpnService` deshabilitado, `WpnUserService` automático | Restringir notificaciones del sistema | No demuestra eliminación del componente ni conservación de todas las notificaciones push. |
 | Restricción de aplicaciones en segundo plano | Limitar actividad | Excepción expresa para `Microsoft.XboxDevices_8wekyb3d8bbwe`; otras aplicaciones pueden necesitar revisión. |
-| Windows Update manual; `WaaSMedicSvc` deshabilitado | Controlar mantenimiento | Requiere gestionar y verificar las actualizaciones; se restringe la reparación automática del servicio. |
-| DISM `/StartComponentCleanup /ResetBase` | Recuperar espacio del almacén de componentes | Tras completarse no pueden desinstalarse los paquetes de actualización existentes; no impide por sí mismo desinstalar actualizaciones futuras. [Referencia Microsoft](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/clean-up-the-winsxs-folder). |
+| Actualizaciones automáticas restringidas | Controlar el mantenimiento | Requiere gestionar y verificar las actualizaciones. |
 | Limpieza de logs y volcados | Recuperar espacio | El motor intenta borrar `Windows\Logs` y `Windows\Panther`; Toolbox también limpia diagnósticos. Reduce la evidencia disponible para investigar fallos. |
 
 Se ocultan estas páginas de Configuración: `notifications`, `windowsupdate`, `home`, `delivery-optimization`, `crossdevice`, `remotedesktop`, `aicomponents` y `troubleshoot`.
@@ -169,12 +184,10 @@ WSCore necesita elevación para modificar HKLM, servicios, BCD, energía, red y 
 La configuración **se aparta de la seguridad predeterminada de Windows**:
 
 - PreOOBE añade la exclusión de Defender para `C:\WSCore`; no se encontró retirada posterior en los scripts. StartExperience desactiva las tareas de escaneo programado y verificación de Defender.
-- El REG solicita desactivar Tamper Protection y Smart App Control, y evita el cifrado automático del dispositivo. La aplicación efectiva de configuraciones protegidas debe verificarse en el sistema instalado.
-- Conserva `EnableLUA=1`, pero configura elevación silenciosa de administradores y desactiva el escritorio seguro para los avisos. El XML configura autologon de `Administrator` con contraseña vacía y `LogonCount=9999999`; no hay retirada explícita de ese autologon en el flujo revisado.
+- El REG solicita desactivar Smart App Control, y evita el cifrado automático del dispositivo. La aplicación efectiva de configuraciones protegidas debe verificarse en el sistema instalado.
+- Conserva `EnableLUA=1`, pero configura elevación silenciosa de administradores y desactiva el escritorio seguro para los avisos. El XML configura autologon de `Administrador` con contraseña vacía y `LogonCount=9999999`; no hay retirada explícita de ese autologon en el flujo revisado.
 - Hay uso de `ExecutionPolicy Bypass`, desbloqueo de archivos y herramientas opcionales que alteran permisos o eliminan datos. No son equivalentes a acciones de lectura.
 - `Hooks/WSActivate/Win-activate.cmd` descarga y ejecuta código remoto mediante PowerShell. Es un hook separado, no una fase invocada por StartExperience; el contenido remoto no queda fijado ni auditado por este árbol.
-
-El actualizador local `Updates/WinSlim Updates Source/WinSlimUpdate.vbs` reemplaza `Components/WinSlimUpdate` desde un ZIP remoto `Latest`: vacía el destino **antes** de descargar y no verifica un hash esperado ni implementa rollback. Ese script está excluido del conjunto publicable por `.gitignore`.
 
 ## Binarios externos y alcance de las fuentes
 
@@ -186,46 +199,39 @@ Los binarios incluidos no deben confundirse con código propio ni con componente
 | Runtimes Microsoft y Java | `Dependencies` | Instalación de dependencias; también hay paquetes presentes sin llamada directa, como WebViewRuntime. |
 | Thorium | `Components/Browser` | Instaladores por conjunto de instrucciones. |
 | Open-Shell | `Components/StartMenu` | Menú Inicio y perfil XML. |
-| Twinkle Tray y Lightshot | `Components/Bright`, `ScreenShot` | Brillo y capturas. |
+| Twinkle Tray y Lightshot | `Components/Bright`, `Components/ScreenShot` | Brillo y capturas. |
 | VLC | `Components/Media/vlc/VlcInstall.exe` | Instalador; el reproductor final se busca en `Program Files\VideoLAN\VLC`. |
 | Paquetes Microsoft Store | `Components/Store` | Provisionamiento y registro AppX, con XML asociados. |
-| 3DP Chip y Geek Uninstaller | `Components/Drivers`, `Uninstaller` | Herramientas auxiliares incluidas; identidad obtenida de metadatos de los EXE. |
+| 3DP Chip y Geek Uninstaller | `Components/Drivers`, `Components/Uninstaller` | Herramientas auxiliares incluidas; identidad obtenida de metadatos de los EXE. |
 | Handle, PsExec y EmptyStandbyList | `Components/Hooks/SysInternals` | Utilidades incluidas; Toolbox referencia Handle y EmptyStandbyList. El nombre de carpeta no acredita la autoría de todos sus archivos. |
-| Gadgets | `Gadgets` | Paquete de instalación; procedencia/licencia no acreditada aquí de forma completa. |
+| Gadgets | `Components/Gadgets` | Paquete de instalación; procedencia/licencia no acreditada aquí de forma completa. |
 
-WinSlim Update está incluido como versión de archivo **3.0.3.0**, con metadatos que reconocen WuMgr y DLL de interoperabilidad de Windows Update. La documentación local remite a su [repositorio independiente](https://github.com/Christianlg97/WinSlim-Update); esta revisión no equipara el binario a las fuentes de una revisión concreta de ese proyecto ni presupone que incluya UniGetUI.
+El ejecutable de [WinSlim Update](WSCore/Components/WinSlimUpdate/) declara la versión de archivo **3.1.5.0**. Las fuentes se mantienen en un [repositorio independiente](https://github.com/Christianlg97/WinSlim-Update).
 
 ## Changelog
 
-WinSlim evoluciona mediante cambios de configuración, compatibilidad y organización de WSCore. Se conserva la nomenclatura existente **R1.5 / P… / Rev.…**, independiente de las versiones de sus aplicaciones.
-
-### Latest releases
-
-Las siguientes son **OTA históricas documentadas en los archivos locales**, no las últimas publicaciones comprobadas en GitHub:
+El historial de Git permite distinguir los cambios del código y los archivos integrados en la imagen. Las fechas indican revisiones del proyecto y no acreditan una publicación OTA.
 
 | Versión | Fecha | Resumen |
 | --- | --- | --- |
+| Estructura del proyecto | 2026-12-24 | Se agrupan las fuentes en `Sub_Sources/` y los recursos de personalización en `Custom_Visuals/`. El destino sigue siendo `C:\WSCore`. |
+| R1.6 · P-2.4.1 · Rev.91 | 2026-12-24 | Open-Shell, ajustes `EnableLPM` y `EnableDIPM` de `storahci` y actualización de componentes de la imagen. |
+| R1.6 · P-2.4.0 · Rev.90 | 2026-12-24 | USBLinker 25.1 y limpieza selectiva de cachés de shaders de Steam. |
 | R1.5 · P1.0.5 · Rev.15 | 2026-07-26 | Perfil gráfico dirigido a MPO y configuración de servicios. |
 | R1.5 · P1.0.4 · Rev.14 | 2026-07-24 | Revisión de configuración de servicios mediante Baseband. |
 | R1.5 · P1.0.3 · Rev.13 | 2026-07-21 | Recursos de Open-Shell y ajustes de servicios. |
 
-Consulta [CHANGELOG.md](CHANGELOG.md) para el historial, su procedencia y el estado de la compilación DEV identificada actualmente.
+Para consultar los cambios de un componente, ejecutar `git log --follow -- ruta/al/archivo` desde la raíz. La opción `--follow` permite rastrear un archivo a través de sus cambios de ruta.
 
 ## Desarrollo
 
 El código actual prevalece sobre comentarios y documentación anterior. Para contribuir, identifica la fase afectada, explica el comportamiento anterior y el nuevo, y documenta los efectos sobre compatibilidad. Valida los cambios de sistema en una instalación de prueba, conserva logs y registra build de Windows, hardware y estado previo; los objetivos de rendimiento necesitan mediciones comparables.
 
-**Limitaciones comprobadas de este árbol:**
+Consulta [AI_MAP.md](AI_MAP.md) para compilar y ejecutar las pruebas aisladas de USBLinker y del limpiador de shaders. Los cambios en la estructura, el arranque o el contenido de la imagen deben quedar reflejados en la guía del componente correspondiente.
 
-- `StartExperienceV3.exe` (en `WSCore`) está compilado desde el `StartExperienceV3.1.ahk` actual; si se edita el AHK hay que recompilarlo (configuración en `AI_MAP.md`).
-- Se referencia `Components/Media/JPEGView/JPEGView.exe`, pero el archivo no está presente; las asociaciones se omiten si falta.
-- EXEfinder usa rutas de `C:\Users\Administrador`; varios hooks fijan `C:\WSCore`. La portabilidad a otros perfiles/unidades es limitada.
-- No existe rollback general ni recuperación transaccional ante una fase fallida; algunos scripts omiten errores o imprimen éxito sin comprobar todo el resultado.
-- No se aporta una receta completa de reconstrucción de la imagen base, fuentes de todos los EXE ni una matriz de compatibilidad validada.
-
-No se fija un roadmap de producto no respaldado por código. Las notas de `Installer_Customize` plantean automatizar recursos y la bienvenida de WinPE, pero no aportan ese pipeline terminado. Las discrepancias anteriores son asuntos de mantenimiento, no funcionalidades ya implementadas.
-
-Los cambios nuevos se anotan primero en `Unreleased` del changelog. Al publicar, se trasladan a una sección con versión y fecha verificadas y se deja `Unreleased` disponible para el siguiente ciclo. No se asignan versiones por número de commits.
+- Tras editar `StartExperienceV3.1.ahk` hay que recompilar el EXE que se integra en `WSCore/`.
+- EXEfinder usa rutas de `C:\Users\Administrador` y varios hooks fijan `C:\WSCore`. La portabilidad a otros perfiles o unidades es limitada.
+- El flujo carece de recuperación transaccional y algunos scripts continúan tras un error. Verifica los resultados en una VM.
 
 ## License y créditos
 

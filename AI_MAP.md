@@ -1,33 +1,22 @@
 # AI_MAP — WinSlim 11 / WSCore
 
-> Mapa operativo para agentes y mantenedores. Snapshot revisado el **2026-10-28** sobre el commit `f0480fb` (`main`). Si el código contradice este documento, prevalece el código y este mapa debe actualizarse en el mismo cambio.
+> Mapa operativo para agentes y mantenedores. Estructura revisada el **24 de diciembre de 2026** en `main` (`c212118`). Si el código contradice este mapa, comprobar la implementación y actualizar la documentación afectada.
 
 ## 1. Qué es este repositorio
 
 Este árbol contiene las fuentes, scripts y payloads usados para construir y postconfigurar una imagen personalizada de Windows 11 x64 en español. No es una aplicación convencional ni ofrece un build reproducible con un único comando.
 
-El contrato de despliegue es:
-
-- `WSCore/` se integra en la imagen destino como `C:\WSCore`.
-- `WinSlimLauncher/autounattend.xml` dirige Windows Setup.
-- `WinSlimLauncher/PreOOBE.cmd` prepara el primer inicio de sesión.
-- `StarExperienceV3/StartExperienceV3.1.ahk` es la fuente del orquestador de postinstalación.
-- `WSCore/StartExperienceV3.exe` es el binario que realmente viaja en el payload.
-- `WSCore/Components/Hooks/REGops/Reg-ops.reg` concentra la mayoría de políticas y ajustes declarativos.
-
-Gran parte de `WSCore/` son instaladores, recursos o binarios de terceros. No se debe inferir que todo el contenido sea recompilable desde este repositorio.
+La versión que declara [Reg-ops.reg](WSCore/Components/Hooks/REGops/Reg-ops.reg) es `R1.6 - P-2.4.1_241226_Rev.91`, con manifiesto `WS11OTA_2.4.1`. La reorganización cambia el lugar donde se editan los archivos. El sistema instalado sigue esperando `C:\WSCore` y `C:\Windows\Setup\Scripts\PreOOBE.cmd`.
 
 ## 2. Fuentes de verdad
 
-Usar este orden cuando haya discrepancias:
-
-1. **Comportamiento ejecutable:** [StartExperienceV3.1.ahk](StarExperienceV3/StartExperienceV3.1.ahk), los scripts invocados y [Reg-ops.reg](WSCore/Components/Hooks/REGops/Reg-ops.reg).
-2. **Cadena de arranque:** [autounattend.xml](WinSlimLauncher/autounattend.xml), [PreOOBE.cmd](WinSlimLauncher/PreOOBE.cmd) y [wslauncher2.vbs](WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs).
-3. **Payload efectivo:** archivos bajo `WSCore/`.
-4. **Historial:** [CHANGELOG.md](CHANGELOG.md) y Git.
-5. **Documentación descriptiva:** [README.md](README.md), [StartExperienceV3_Documentation.md](StarExperienceV3/StartExperienceV3_Documentation.md) e `Installer_Customize/`.
-
-El README y la documentación de StartExperience contienen referencias antiguas. No deben emplearse como prueba única del comportamiento actual.
+| Para comprobar… | Consultar |
+| --- | --- |
+| El arranque de Setup | [autounattend.xml](Sub_Sources/Custom_ISO_Post-Install/autounattend.xml), [PreOOBE.cmd](Sub_Sources/Custom_ISO_Post-Install/$OEM$/$$/Setup/Scripts/PreOOBE.cmd) y [wslauncher2.vbs](WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs). |
+| El orden de ejecución y las políticas | [StartExperienceV3.1.ahk](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3.1.ahk), los scripts que llama y [Reg-ops.reg](WSCore/Components/Hooks/REGops/Reg-ops.reg). |
+| Qué recibe el usuario | El contenido de [WSCore](WSCore/) y los archivos integrados en el medio. Varias aplicaciones se distribuyen como binarios sin sus fuentes. |
+| El historial de un archivo | `git log --follow -- ruta/al/archivo` desde la raíz. El [resumen de cambios](README.md#changelog) recoge las revisiones principales. |
+| El procedimiento de integración | [README](README.md#despliegue), [guía del orquestador](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3_Documentation.md) y [recursos visuales](Custom_Visuals/README.md). |
 
 ## 3. Flujo de instalación
 
@@ -39,7 +28,7 @@ flowchart TD
     D --> E[Inicio de sesión]
     E --> F[wslauncher2.vbs]
     F --> G[RunOnce: WSStartExperience]
-    F --> H[Reinicio forzado]
+    G --> H[Reinicio forzado]
     H --> I[Siguiente inicio de sesión]
     I --> J[C:\WSCore\StartExperienceV3.exe]
     J --> K[Registro, BCD, energía, red y Defender]
@@ -53,7 +42,7 @@ Detalles que forman parte del contrato:
 
 - `autounattend.xml` selecciona `amd64`, `es-ES`, zona horaria `GMT Standard Time` e imagen índice `1`.
 - Configura autologon de `Administrador` con contraseña vacía y un `LogonCount` muy alto.
-- El XML llama al **CMD**, no a `PreOOBE.vbs`. El VBS es una alternativa no conectada al flujo actual.
+- En `specialize` el XML llama al CMD de `Windows\Setup\Scripts`. Los archivos de `PreOOBE_Backup/` quedan fuera de esa cadena.
 - `PreOOBE.cmd` añade exclusiones de Defender, ajusta red y perfil Default y crea `HKLM\...\RunOnce\WSLauncher`.
 - `wslauncher2.vbs` valida `C:\WSCore\StartExperienceV3.exe`, crea `RunOnce\WSStartExperience` y reinicia. Sale con código `10` si falta el EXE y `11` si no puede escribir RunOnce.
 - StartExperience necesita interacción para elegir Thorium AVX2, AVX, SSE3 o AVX-512.
@@ -61,52 +50,40 @@ Detalles que forman parte del contrato:
 
 ## 4. Estructura del repositorio
 
-```text
-.
-├── AI_MAP.md                    # Este mapa
-├── README.md                    # Descripción pública; contiene datos desactualizados
-├── CHANGELOG.md                 # Historial y sección Unreleased
-├── WinSlimLauncher/             # Windows Setup, specialize y pre-OOBE
-├── StarExperienceV3/            # Fuente AHK, documentación, icono y EXE de desarrollo
-├── USBLinker/                   # Fuente C# y script de compilación de USBLinker.exe
-├── WSCore/                      # Payload que se convierte en C:\WSCore
-│   ├── StartExperienceV3.exe    # Orquestador desplegado
-│   ├── Dependencies/            # Runtimes/DirectX; se consume durante la instalación
-│   └── Components/              # Aplicaciones, hooks, recursos e instaladores
-├── Installer_Customize/         # Recursos/notas para personalizar WinPE
-├── Wallpaper/                   # Copia de recursos de fondo
-├── Tests/                       # Pruebas de USBLinker y del limpiador de shaders
-├── .OLD/                        # Backups históricos versionados; no son fuente activa
-├── Base/                        # ISO base local ignorada por Git
-├── Builds/                      # Salidas locales ignoradas por Git
-└── Updates/                     # OTAs/updater locales ignorados por Git
-```
+Todas las rutas de desarrollo parten de la raíz del repositorio. El [árbol del README](README.md#estructura-del-repositorio) resume la distribución. Para localizar qué hay que editar y dónde se utiliza, seguir esta tabla.
+
+| Directorio | Contenido y destino |
+| --- | --- |
+| [Sub_Sources/Custom_ISO_Post-Install](Sub_Sources/Custom_ISO_Post-Install/) | XML de Setup, árbol `$OEM$` del medio, respaldos de PreOOBE y fuente de StartExperience. |
+| [Sub_Sources/USBLinker](Sub_Sources/USBLinker/) | Fuente C# y script de compilación del monitor. La salida va a `WSCore/Components/Hooks/USBLinker/`. |
+| [Custom_Visuals](Custom_Visuals/) | Recursos de WinPE, `Web/`, `Wallpaper/`, `Insignia_Winver/` y otra copia de `$OEM$`. Integrar cada recurso en su destino según la guía. |
+| [WSCore](WSCore/) | Copiar el contenido a `C:\WSCore`. Incluye el orquestador, `Components/` y `Dependencies/`. |
+| [Tests](Tests/) | Pruebas de USBLinker y shaders. `Update-USBLinker.ps1` modifica una instalación real. |
+| [.OLD](.OLD/) | Copia histórica de `WinSlimBoost.pow`. El plan activo está en [Components/PowerPlan](WSCore/Components/PowerPlan/). |
 
 ### Contenido versionado y local
 
-- Hay **358 archivos versionados** en este snapshot.
-- `Base/`, `Builds/`, `Updates/`, ISOs, `desktop.ini` y `Fix_desktop_ini.cmd` están ignorados.
-- `.OLD/` y `Tests/` sí están versionados.
-- Git LFS gestiona los cuatro instaladores de Thorium y `WSCore/Dependencies/dotnetfx35.exe`.
-- En este checkout, `dotnetfx35.exe` aparece como puntero LFS no hidratado; comprobar LFS antes de construir una imagen.
-- `Updates/` puede existir localmente, pero no se puede asumir que esté disponible en otro clon o en CI.
+- El repositorio incluye [README.md](README.md), [AI_MAP.md](AI_MAP.md), [LICENSE](LICENSE), `img0.jpg` y dos utilidades CMD para los archivos INI de Drive. Ninguno de estos archivos de la raíz interviene en la cadena de arranque descrita arriba.
+- [.gitignore](.gitignore) excluye `Base/`, `Builds/`, `Updates/`, las ISO, `desktop.ini`, `Thumbs.db` y `fix_desktop_ini.cmd`. La copia local puede contener materiales que falten en otro clon.
+- [.gitattributes](.gitattributes) asigna a Git LFS los instaladores de Thorium y `WSCore/Dependencies/dotnetfx35.exe`. Verificar los objetos antes de preparar una imagen. Para habilitar .NET 3.5 el AHK usa DISM con [Dependencies/sxs](WSCore/Dependencies/sxs/).
 
 ## 5. Puntos de entrada y responsabilidades
 
 | Ruta | Papel | Observaciones |
 | --- | --- | --- |
-| `WinSlimLauncher/autounattend.xml` | Respuesta de Windows Setup | Arquitectura, idioma, OOBE, autologon, índice de imagen y llamada a PreOOBE. |
-| `WinSlimLauncher/PreOOBE.cmd` | Preparación activa de specialize | Es la copia invocada por el XML. |
-| `Installer_Customize/$OEM$/$$/Setup/Scripts/PreOOBE.cmd` | Copia para árbol `$OEM$` | Actualmente es byte a byte idéntica a la anterior; mantenerlas sincronizadas. |
-| `WinSlimLauncher/PreOOBE.vbs` | Alternativa de preparación | No está conectada al XML. |
+| `Sub_Sources/Custom_ISO_Post-Install/autounattend.xml` | Respuesta de Windows Setup | Arquitectura, idioma, OOBE, autologon, índice de imagen y llamada a PreOOBE. |
+| `Sub_Sources/Custom_ISO_Post-Install/$OEM$/$$/Setup/Scripts/PreOOBE.cmd` | Preparación en `specialize` | Integrar el árbol `$OEM$` en `sources\$OEM$` del medio. |
+| `Custom_Visuals/$OEM$/$$/Setup/Scripts/PreOOBE.cmd` | Segunda copia de integración | Compararla con la anterior antes de montar el medio. Ambas se dirigen al mismo archivo de Windows. |
+| `Sub_Sources/Custom_ISO_Post-Install/PreOOBE_Backup/` | Respaldo | Incluye `PreOOBE.cmd` y la variante `PreOOBE.vbs`. |
 | `WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs` | Puente entre sesiones | Registra el EXE para la sesión siguiente y fuerza el reinicio. |
-| `StarExperienceV3/StartExperienceV3.1.ahk` | Fuente principal | AutoHotkey v2, GUI GDI+, logging y secuencia de instalación. |
+| `Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3.1.ahk` | Fuente principal | AutoHotkey v2, GUI GDI+, logging y secuencia de instalación. |
 | `WSCore/StartExperienceV3.exe` | Ejecutable desplegado | Es el artefacto que usa el flujo real. |
 | `WSCore/Components/Hooks/REGops/Reg-ops.reg` | Configuración central | UX, privacidad, seguridad, scheduler, GPU, red, energía, update y menús Toolbox. |
 | `WSCore/Components/Hooks/USBLinker/StorageLinker_Install.ps1` | Instalador de USBLinker | Instala `USBLinker.exe` o, si no arranca, el monitor PowerShell embebido; registra tarea y se autoborra salvo `-KeepInstaller`. |
 | `WSCore/Components/Hooks/USBLinker/USBLinker.exe` | Monitor nativo desplegado | Artefacto compilado y versionado; no editar a mano. |
-| `USBLinker/USBLinker.cs` | Fuente del monitor nativo | C# 5 para el compilador incluido en .NET Framework 4.x. |
-| `USBLinker/Build-USBLinker.ps1` | Compilación | Genera `USBLinker.exe` en el payload con el `csc.exe` de Windows. |
+| `Sub_Sources/USBLinker/USBLinker.cs` | Fuente del monitor nativo | C# 5 para el compilador incluido en .NET Framework 4.x. |
+| `Sub_Sources/USBLinker/Build-USBLinker.ps1` | Compilación | Usa `csc.exe` de Windows. Indicar `-OutputPath` para escribir en el directorio desplegable. |
+| `Tests/CacheCleaner/Test-ShaderCache.ps1` | Pruebas de shaders | Ejecuta el paso de limpieza en una copia temporal con datos sintéticos. |
 | `Tests/USBLinker/Test-USBLinker.ps1` | Suite aislada | Analiza el instalador como datos y prueba el monitor PowerShell sin tocar escritorio/tareas reales. |
 | `Tests/USBLinker/Test-USBLinkerNative.ps1` | Suite aislada | Compila la fuente C# en memoria y prueba el monitor nativo, su compatibilidad con el PowerShell y el binario versionado. |
 | `Tests/USBLinker/Update-USBLinker.ps1` | Instalador de desarrollo | Sí modifica un WinSlim instalado; tiene backup, `-Restore` y `-Status`. |
@@ -124,30 +101,28 @@ Detalles que forman parte del contrato:
 
 ### Fases actuales
 
-`ProgressMaxSteps := 39`. Hay 39 llamadas normales hasta `Hemos terminado.` y una llamada especial a `Reiniciando...` que no incrementa el contador.
+`ProgressMaxSteps := 41`. Hay 41 llamadas normales hasta `Hemos terminado.` y una llamada especial a `Reiniciando...` que no incrementa el contador.
 
 Las fases se agrupan así:
 
 1. **Sistema:** importar REG, BCD/timers, hipervisor, plan de energía, perfil Default y usuario actual.
-2. **UX y políticas:** barra de tareas, búsqueda/telemetría, hibernación, SvcHost split, red, Defender y tareas programadas.
+2. **UX y políticas:** barra de tareas, búsqueda/telemetría, hibernación, SmartPageFile, SvcHostSplit, inicio de siete servicios, red, Defender y tareas programadas.
 3. **Runtimes:** .NET Framework 4.8.1/3.5, Visual C++ x86/x64, .NET Desktop Runtime 8/9/10, DirectX y Java.
 4. **Aplicaciones:** Twinkle Tray, tema/sonido, Thorium, Store, Lightshot, Open-Shell, USBLinker, EXEfinder, VLC y gadgets.
 5. **Cierre:** reaplicar REG, limpiar instaladores/temporales/logs, registrar autoborrado y reiniciar.
 
 El REG se importa varias veces y puede sobrescribir valores escritos antes por AHK. Para entender el valor final hay que leer la secuencia completa; por ejemplo, AHK escribe `VisualFXSetting=2`, mientras el REG contiene `VisualFXSetting=3` y se vuelve a importar después.
 
-### Ciclo de vida destructivo del payload
+### Archivos que consume la instalación
 
-No ejecutar StartExperience directamente desde el árbol de desarrollo. Durante una instalación correcta puede:
+Probar StartExperience sobre una copia de `WSCore/` en una VM con instantánea. La instalación puede realizar las siguientes operaciones.
 
-- borrar `WSCore/Dependencies`;
-- borrar los instaladores de Thorium;
-- borrar toda la carpeta `Components/Store`;
-- borrar instaladores de Bright, Open-Shell, VLC y gadgets;
-- vaciar temporales, caché de Windows Update y logs de Windows/Panther;
-- eliminar su propio EXE tras el reinicio.
+- Vaciar `WSCore/Dependencies` y recrear la carpeta.
+- Borrar la carpeta `Components/Store` y los instaladores de Thorium, Bright, Open-Shell, VLC y gadgets.
+- Vaciar temporales, caché de Windows Update y registros de Windows y Panther.
+- Eliminar su propio EXE tras el reinicio.
 
-Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una copia del payload dentro de una VM desechable.
+Para repetir la instalación hay que recuperar el estado inicial de la VM y del contenido desplegado.
 
 ## 7. Mapa de `WSCore/Components`
 
@@ -160,7 +135,7 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 | `Media/` | Sonido de inicio y VLC. |
 | `PowerPlan/` | `WinSlimBoost.pow`, importado bajo GUID fijo. |
 | `ScreenShot/` | Instalador de Lightshot. |
-| `StartMenu/` | Open-Shell, perfil XML, skins y recursos. |
+| `StartMenu/` | [OpenShellInstall.cmd](WSCore/Components/StartMenu/OpenShellInstall.cmd), `OpenShellSetup.msi`, `Settings.xml`, skins y accesos. El CMD instala `ADDLOCAL=StartMenu` y copia los anclados desde `Hooks/Shortcuts/`. |
 | `Store/` | AppX/AppxBundle, licencias y `Add-Store.cmd`; la carpeta completa se borra al final. |
 | `TaskSniper/` | Aplicación compilada y sonido; no hay fuente aquí. |
 | `Uninstaller/` | Geek Uninstaller binario. |
@@ -184,7 +159,8 @@ Por ello el flujo no es idempotente ni transaccional y debe probarse sobre una c
 | `SysInternals/` | Handle, PsExec y EmptyStandbyList empaquetados. |
 | `Shortcuts/` | Accesos fijados por Open-Shell. |
 | `WSActivate/` | Hook manual que descarga y ejecuta código remoto; no forma parte de StartExperience. |
-| `AutoPageFile/` | Directorio vacío en el conjunto versionado actual; no está conectado al AHK. |
+| `AutoPageFile/` | `WinSlim_SmartPageFile.vbs` se invoca desde el AHK y gestiona la paginación y Adaptive Boot. `WinSlim_RestorePageFile.vbs` permite restaurar la configuración. |
+| `WSLauncher/` | `wslauncher2.vbs` registra el EXE en RunOnce y solicita el reinicio. |
 
 ## 8. USBLinker
 
@@ -209,18 +185,29 @@ El instalador:
 - migra una vez los shortcuts heredados de v23.3;
 - se elimina a sí mismo tras instalar, salvo que se use `-KeepInstaller`; el binario se queda.
 
-El binario se compila una sola vez al preparar WinSlim y se versiona; no se compila en cada equipo. Compilar en destino haría único cada ejecutable para la reputación de los antivirus y se parece a la técnica "compilar tras la entrega" que vigilan.
+El binario se compila al preparar WinSlim y se distribuye ya compilado. El cambio de directorio afecta a las rutas predeterminadas de dos scripts. Desde la raíz, indicar `-OutputPath` para la compilación y `-SourcePath` para la prueba nativa.
 
-Pruebas aisladas:
+### Compilar USBLinker
+
+Esta orden sobrescribe el ejecutable del proyecto. Usarla únicamente al actualizar la fuente C#.
+
+```powershell
+$destino = Join-Path $PWD 'WSCore\Components\Hooks\USBLinker\USBLinker.exe'
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Sub_Sources\USBLinker\Build-USBLinker.ps1 -OutputPath $destino
+```
+
+### Pruebas aisladas de USBLinker
 
 ```powershell
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\USBLinker\Test-USBLinker.ps1
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\USBLinker\Test-USBLinkerNative.ps1
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\USBLinker\Test-USBLinkerNative.ps1 -SourcePath .\Sub_Sources\USBLinker\USBLinker.cs
 ```
 
 La suite PowerShell contiene 30 casos, incluido un rechazo simulado del Programador de tareas. La nativa contiene 33 casos y comprueba la compatibilidad del manifiesto entre motores, `ready.json`, enlaces simbólicos, archivos de solo lectura y el binario versionado. Ambas usan temporales y no modifican el escritorio, el registro ni las tareas reales.
 
-Pruebas sobre una instalación real —estas sí mutan el sistema y piden elevación—:
+### Pruebas sobre una instalación real
+
+Reservar este procedimiento para una instalación de prueba. La instalación y la restauración requieren elevación y modifican el sistema.
 
 ```powershell
 # Instalar/reinstalar la fuente actual y conservar backup de la versión previa
@@ -233,53 +220,44 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\USBLinker\Update
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\USBLinker\Update-USBLinker.ps1 -Restore
 ```
 
-## 9. Build, integración y validación
+## 9. Compilación, integración y validación
 
 ### StartExperience
 
-No hay proyecto de compilación, lockfile ni CI. La fuente usa sintaxis AutoHotkey v2 y debe compilarse para x64. El compilador no estaba disponible en `PATH` al revisar este snapshot.
-
-Flujo esperado para un cambio:
-
-1. Editar `StarExperienceV3/StartExperienceV3.1.ahk`.
-2. Si se añade o elimina una fase normal, ajustar `ProgressMaxSteps`.
-3. Compilar con Ahk2Exe: base `AutoHotkey64.exe` v2.0.33, icono `StarExperienceV3/experience.ico` y compresión UPX (`/compress 2`), la misma configuración del EXE actual.
-4. Colocar el resultado desplegable en `WSCore/StartExperienceV3.exe`.
-5. Probar desde una copia completa de `WSCore` en una VM con snapshot.
-6. Revisar `C:\WSCore\Logs\StarExperience_Log.txt`, el estado efectivo del sistema y todos los reinicios.
-
-`WSCore/StartExperienceV3.exe` está compilado desde el `StartExperienceV3.1.ahk` actual con esa configuración (versión de archivo `2.0.33`, SHA-256 `0A7CD0CB…338A`). Si se edita el AHK sin recompilar, dejan de corresponderse.
+1. Editar [StartExperienceV3.1.ahk](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3.1.ahk). Al añadir o eliminar fases normales, ajustar `ProgressMaxSteps`.
+2. Compilar con Ahk2Exe y una base AutoHotkey v2 x64. Usar [experience.ico](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/experience.ico) como icono. La receta histórica usa UPX (`/compress 2`).
+3. Colocar el resultado en `WSCore/StartExperienceV3.exe`. El EXE de esta revisión declara la versión de archivo `2.0.35`. El número de versión por sí solo no permite identificar la revisión del AHK utilizada.
+4. Probar desde una copia completa de `WSCore/` en una VM con instantánea. Revisar `C:\WSCore\Logs\StarExperience_Log.txt`, los reinicios y el estado efectivo del sistema.
 
 ### PreOOBE
 
-Si cambia `WinSlimLauncher/PreOOBE.cmd`, replicar el cambio en `Installer_Customize/$OEM$/$$/Setup/Scripts/PreOOBE.cmd` y comprobar que siguen siendo idénticos.
+El XML señala una ruta del sistema instalado, `C:\Windows\Setup\Scripts\PreOOBE.cmd`. Para preparar el medio, tomar como referencia el [árbol de postinstalación](Sub_Sources/Custom_ISO_Post-Install/$OEM$/). Si se modifica el CMD integrado, revisar también la [copia bajo Custom_Visuals](Custom_Visuals/$OEM$/). El directorio [PreOOBE_Backup](Sub_Sources/Custom_ISO_Post-Install/PreOOBE_Backup/) sirve como respaldo y puede conservar una versión anterior.
+
+Desde la raíz, comparar los dos archivos de integración en PowerShell. Las comillas simples conservan los signos `$` de las rutas.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 `
-  .\WinSlimLauncher\PreOOBE.cmd, `
-  '.\Installer_Customize\$OEM$\$$\Setup\Scripts\PreOOBE.cmd'
+$copias = @(
+    '.\Sub_Sources\Custom_ISO_Post-Install\$OEM$\$$\Setup\Scripts\PreOOBE.cmd'
+    '.\Custom_Visuals\$OEM$\$$\Setup\Scripts\PreOOBE.cmd'
+)
+$hashes = Get-FileHash -LiteralPath $copias -Algorithm SHA256 -ErrorAction Stop
+$hashes | Format-List Path, Hash
+if ($hashes[0].Hash -ne $hashes[1].Hash) { throw 'Las copias de integración de PreOOBE difieren.' }
 ```
 
-### Comprobaciones mínimas antes de entregar
+### Comprobaciones antes de entregar
+
+Ejecutar desde la raíz y revisar el resultado de cada comando. Para USBLinker, ejecutar las [dos pruebas aisladas](#pruebas-aisladas-de-usblinker) de la sección anterior.
 
 ```powershell
 git status --short
-
-# Parsear los XML principales
-[xml](Get-Content -Raw .\WinSlimLauncher\autounattend.xml) | Out-Null
-[xml](Get-Content -Raw .\WSCore\Components\StartMenu\Settings.xml) | Out-Null
-
-# Ejecutar las suites seguras disponibles
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass `
-  -File .\Tests\USBLinker\Test-USBLinker.ps1
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass `
-  -File .\Tests\USBLinker\Test-USBLinkerNative.ps1
-
-# Verificar objetos LFS necesarios
+[xml](Get-Content -Raw -LiteralPath '.\Sub_Sources\Custom_ISO_Post-Install\autounattend.xml') | Out-Null
+[xml](Get-Content -Raw -LiteralPath '.\WSCore\Components\StartMenu\Settings.xml') | Out-Null
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Tests\CacheCleaner\Test-ShaderCache.ps1
 git lfs ls-files
 ```
 
-La validación completa requiere una VM. No existe una prueba automatizada para REG, BCD, Store, instaladores, asociaciones, OOBE o el ciclo entero de reinicios.
+En la lista de LFS, `*` identifica el contenido disponible y `-` indica que el archivo es un puntero. Revisar los objetos necesarios antes de empaquetar el contenido de `WSCore/`. Una VM permite validar REG, BCD, Store, instaladores, asociaciones, OOBE y el ciclo completo de reinicios.
 
 ## 10. Recetas de cambio
 
@@ -290,7 +268,7 @@ La validación completa requiere una VM. No existe una prueba automatizada para 
 - Evitar rutas de perfil fijas; preferir variables de entorno y helpers AHK.
 - Actualizar `ProgressMaxSteps` si cambia el número de fases.
 - Considerar el orden de las reimportaciones de REG.
-- Añadir la nota correspondiente a `CHANGELOG.md` bajo `Unreleased`.
+- Actualizar la [guía del orquestador](Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3_Documentation.md) y el [resumen de cambios](README.md#changelog) cuando corresponda.
 
 ### Cambiar una política o tweak
 
@@ -316,8 +294,8 @@ La validación completa requiere una VM. No existe una prueba automatizada para 
 
 ### Cambiar USBLinker
 
-- Un cambio de comportamiento va en los dos motores: `USBLinker/USBLinker.cs` y el monitor embebido en `StorageLinker_Install.ps1`.
-- Tras editar el C#, recompilar con `USBLinker/Build-USBLinker.ps1` y versionar el `USBLinker.exe` resultante.
+- Un cambio de comportamiento va en los dos motores: `Sub_Sources/USBLinker/USBLinker.cs` y el monitor embebido en `StorageLinker_Install.ps1`.
+- Tras editar el C#, [compilar USBLinker](#compilar-usblinker) con `-OutputPath` y versionar el `USBLinker.exe` resultante.
 - Si cambia la versión, actualizarla a la vez en `Monitor.ProductVersion` y los atributos de ensamblado del C#, en `$ProductVersion` y el monitor embebido del instalador, y en `$ExpectedVersion` de `Update-USBLinker.ps1`. La suite nativa comprueba que coincidan.
 - Ejecutar siempre las dos suites aisladas (30 + 33 casos).
 - Ningún archivo del payload puede llevar la marca de la web (`Zone.Identifier`). WinSlim fija por directiva la política `Unrestricted`, que pide confirmación para scripts descargados, y el instalador oculto de StartExperience se quedaría esperando. Quitarla con `Unblock-File`; la suite nativa lo comprueba para el instalador y el binario.
@@ -330,26 +308,15 @@ La validación completa requiere una VM. No existe una prueba automatizada para 
 - Se desactivan hipervisor/HVCI y distintas protecciones o comportamientos predeterminados; esto afecta compatibilidad y postura de seguridad.
 - Se usan `ExecutionPolicy Bypass`, utilidades privilegiadas y binarios de terceros.
 - `WSActivate/Win-activate.cmd` ejecuta `irm https://get.activated.win | iex`; nunca invocarlo como parte de pruebas automáticas.
-- El updater local ignorado `Updates/WinSlim Updates Source/WinSlimUpdate.vbs` vacía el destino antes de descargar un ZIP `Latest`, sin hash fijado ni rollback transaccional.
 - No hay rollback general de StartExperience. WinRE se deja intacto, pero eso no equivale a un snapshot ni a una recuperación verificada.
 - La limpieza final reduce evidencia diagnóstica al borrar logs y Panther.
 - No ejecutar scripts de instalación o Toolbox sobre la máquina de desarrollo salvo petición expresa y con un objetivo exacto.
 
-## 12. Discrepancias conocidas
+## 12. Rutas que requieren atención
 
-Estas diferencias deben resolverse o mantenerse visibles; no deben ocultarse en nuevas contribuciones:
-
-- El README todavía enlaza `WSCore_DEV/WSCore`; la ruta real es `WSCore/`.
-- El build efectivo declarado en el REG es `R1.6 - P-2.3.1_251026_Rev.74`; README y changelog muestran identificadores diferentes.
-- El README habla de 44/46 pasos; el AHK actual implementa 39 fases más el mensaje especial de reinicio.
-- La documentación dice que se configuran 227 servicios, pero el AHK y el REG actuales no contienen esa tabla de inicio de servicios.
-- La documentación antigua da `C:\WSCore\StarExperienceV3_LOG.txt`; la ruta real es `C:\WSCore\Logs\StarExperience_Log.txt`.
-- El README describe `DISM /ResetBase`; el AHK actual no contiene esa llamada.
-- Los dos EXE de StartExperience tienen hashes y versiones distintos.
-- `PreOOBE.cmd` tiene dos copias activamente mantenidas; hoy son idénticas.
-- El AHK conserva fallbacks a `WSCore(Dev)` y `WSCore_DEV` que no existen en este árbol.
-- EXEfinder fija el perfil base `C:\Users\Administrador`; limita la portabilidad.
-- `Hooks/AutoPageFile/` está vacío y no existe una fase activa de AutoPageFile.
+- El valor predeterminado de `-OutputPath` en [Build-USBLinker.ps1](Sub_Sources/USBLinker/Build-USBLinker.ps1) resuelve la salida bajo `Sub_Sources`. El de `-SourcePath` en [Test-USBLinkerNative.ps1](Tests/USBLinker/Test-USBLinkerNative.ps1) busca la fuente en la raíz. Usar las órdenes de la [sección 8](#8-usblinker).
+- El AHK conserva rutas alternativas de desarrollo para Thorium, Lightshot y VLC que no existen en la estructura actual. Verificar los instaladores en `WSCore/Components/Browser/`, `ScreenShot/` y `Media/vlc/` antes de preparar la imagen.
+- EXEfinder fija el perfil base `C:\Users\Administrador` y WSLauncher fija `C:\WSCore`. Comprobar estas rutas si cambia el perfil o la unidad de destino.
 
 ## 13. Reglas para futuros agentes
 
@@ -359,7 +326,7 @@ Estas diferencias deben resolverse o mantenerse visibles; no deben ocultarse en 
 4. No tratar `Base/`, `Builds/` o `Updates/` como entradas reproducibles: son estado local ignorado.
 5. No modificar `.OLD/` salvo una tarea histórica explícita.
 6. No atribuir funciones internas a un EXE sin fuente basándose solo en su nombre.
-7. Mantener sincronizados fuente, payload, progreso, logs, changelog y documentación afectada.
+7. Mantener sincronizados fuente, payload, progreso, logs y documentación afectada.
 8. Verificar el estado final, no solo el código de salida: muchos comandos silencian errores o permiten continuar.
 9. Conservar los cambios ajenos del worktree y evitar limpiezas destructivas del repositorio.
 10. Cuando cambie la arquitectura o una discrepancia de esta lista, actualizar `AI_MAP.md` en el mismo commit.

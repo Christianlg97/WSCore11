@@ -1,106 +1,59 @@
-# Personalización de la Experiencia del Instalador (WinPE) de WinSlim
+# Recursos visuales de WinSlim 11
 
-## 1. Introducción
-El módulo `Installer_Customize` es la sección encargada de la personalización funcional y estética del entorno de preinstalación de Windows (WinPE - Windows Preinstallation Environment). La finalidad de estas modificaciones es adaptar la interfaz visual del instalador para reflejar la identidad del proyecto **WinSlim Reborn 2026** desde el primer instante de arranque, así como asegurar la compatibilidad con plataformas de hardware antiguo eludiendo las restricciones de CPU de las versiones modernas de Windows.
+[Volver al proyecto](../README.md#estructura-del-repositorio) · [Integración de la ISO](../README.md#preparación-de-la-imagen) · [Comprobación de PreOOBE](../AI_MAP.md#preoobe)
 
-Esta carpeta no contiene los archivos que se despliegan directamente en la imagen instalada del sistema operativo, sino los recursos gráficos de origen e instrucciones técnicas empleados por el equipo durante las fases de diseño y montaje de la imagen ISO.
+`Custom_Visuals/` reúne los recursos para personalizar el instalador, la imagen de Windows y los fondos. Las rutas de esta guía son relativas a esta carpeta. Trabaja sobre una copia de la imagen y comprueba el resultado en una máquina virtual.
 
----
+## Recursos del instalador
 
-## 2. Archivos Incluidos en la Carpeta
-La carpeta contiene los recursos gráficos base y notas de desarrollo necesarias para personalizar el instalador:
+| Elemento | Archivo de origen | Destino durante la preparación |
+| --- | --- | --- |
+| Fondo inicial de WinPE | [background.bmp](background.bmp) · 1024 × 768 | `\sources\background.bmp` del medio. |
+| Fondo de inicio de Setup | [setup.bmp](setup.bmp) · 1024 × 768 | `\Windows\System32\setup.bmp` en la subimagen de Windows Setup. |
+| Fondo del asistente | [Bitmap517.bmp](Bitmap517.bmp) · 1024 × 768 y [versión PNG](Bitmap517.png) | Recurso Bitmap `517 : 1033` de `\sources\spwizimg.dll`. Usar el BMP para el reemplazo. |
+| Logo de selección de idioma | [logo.bmp](logo.bmp) · 267 × 84 | Recurso Bitmap `409 : 1033` de la misma DLL. |
+| Referencia de WinPE | [winpe.jpg](winpe.jpg) | Referencia visual para revisar el resultado. |
 
-* `background.bmp`: Fondo de pantalla genérico del entorno WinPE (BMP, 1024x768).
+Para actualizar `spwizimg.dll`, extrae una copia de la imagen de trabajo, ábrela con Resource Hacker y localiza los recursos Bitmap por identificador e idioma. Sustituye el recurso correspondiente, guarda la DLL en la copia del medio y comprueba ambas pantallas de Setup. [Documentación.txt](Documentación.txt) conserva las notas de integración con NTLite y Resource Hacker.
 
-* `setup.bmp`: Fondo de pantalla de la fase de inicio de la instalación (BMP, 1024x768).
+## Insignia de Winver y del menú de apagado
 
-* `logo.bmp`: Logotipo utilizado en el instalador (BMP).
+La carpeta [Insignia_Winver](Insignia_Winver/) incluye [IMAGE123.png](Insignia_Winver/IMAGE123.png) y el [procedimiento de integración](Insignia_Winver/LEEME.txt).
 
-* `winpe.jpg`: Captura de pantalla de referencia del entorno WinPE.
+1. En la imagen de Windows montada, localiza `\Windows\Branding\Basebrd\basebrd.dll` y conserva una copia del original.
+2. En la rama `IMG` del editor de recursos, sustituye `123 : 1033` por `IMAGE123.png`.
+3. Comprueba en una VM que la insignia se muestra tanto en `winver` como en el menú de apagado.
 
-* `Bitmap517.bmp`: Recurso gráfico de fondo para el asistente de instalación.
+## Fondos y tema de Windows
 
-* `DevNote_ISO_Experience.md`: Notas de desarrollo con próximos pasos y posibilidades de automatización de la interfaz.
+| Qué quieres cambiar | Dónde buscar |
+| --- | --- |
+| Fondos de escritorio y bloqueo para la imagen | [Web](Web/) contiene `Wallpaper/Windows/`, `4K/Wallpaper/Windows/` y `Screen/`. |
+| Variantes por resolución | [Wallpaper/Web](Wallpaper/Web/) contiene la colección de resoluciones en [4K/Wallpaper/Windows](Wallpaper/Web/4K/Wallpaper/Windows/), el fondo de escritorio y la pantalla de bloqueo. |
+| Imagen de referencia | [Wallpaper/img0.jpg](Wallpaper/img0.jpg) coincide con [img0.jpg de la raíz](../img0.jpg) en esta revisión. |
+| Tema aplicado por StartExperience | [WSCore/Components/Visuals/Theme](../WSCore/Components/Visuals/Theme/) contiene `SlimBlack.deskthemepack` y su propio `img0.jpg`. |
+| Logotipo del orquestador, botón Inicio y cursores | [WSCore/Components/Visuals](../WSCore/Components/Visuals/) contiene `Logo/`, `StartButton/` y `Cursor/`. |
 
-* `Documentación.txt`: Instrucciones técnicas crudas para la personalización de recursos DLL e inicialización del instalador.
+Los dos árboles `Web/` y `Wallpaper/Web/` tienen archivos homónimos con contenido diferente. Antes de copiarlos, revisa la resolución y el destino. Para cambiar el tema que carga el AHK, comprueba el paquete `SlimBlack.deskthemepack`.
 
----
+## Preparación de la ISO y primer inicio
 
-## 3. Tabla Resumen de Personalizaciones y Recursos
+El [PreOOBE.cmd de esta carpeta]($OEM$/$$/Setup/Scripts/PreOOBE.cmd) y el [PreOOBE.cmd de postinstalación](../Sub_Sources/Custom_ISO_Post-Install/$OEM$/$$/Setup/Scripts/PreOOBE.cmd) ocupan el mismo destino en el medio. [Compara sus hashes](../AI_MAP.md#preoobe) e integra una sola copia. El [archivo de respuesta](../Sub_Sources/Custom_ISO_Post-Install/autounattend.xml) ejecuta `C:\Windows\Setup\Scripts\PreOOBE.cmd` en `specialize`.
 
-| Fase / Elemento | Archivo / Recurso a Modificar | Ruta de Destino en la Imagen Montada | Herramienta / Método |
-| :--- | :--- | :--- | :--- |
-| **Bienvenida Interactiva** | `winpeshl.ini` | `\Windows\System32\` (Subimagen de Windows Setup) | Edición de texto e integración de ejecutable `.exe` |
-| **Fondo Inicial (WinPE)** | `background.bmp` (1024x768) | `\sources\` | Reemplazo directo de archivo |
-| **Fondo de Inicio Setup** | `setup.bmp` (1024x768) | `\Windows\System32\` | Reemplazo directo de archivo |
-| **Fondo Principal Setup** | `spwizimg.dll` (Bitmap `517 : 1033`) | `\sources\` | Resource Hacker (reemplazo de bitmap) |
-| **Logo de Selección Idioma**| `spwizimg.dll` (Bitmap `409 : 1033`) | `\sources\` | Resource Hacker (reemplazo de bitmap) |
-| **Validación de CPU (POPCNT)** | Reemplazo de ejecutables nativos | `\sources\` y otros (Imagen de instalación) | Sustitución por binarios limpios de la versión `19044` |
+### Bienvenida opcional en WinPE
 
----
+Las notas de diseño proponen una ventana de bienvenida antes de la selección de discos. El ejecutable de bienvenida y la automatización del reemplazo de bitmaps siguen pendientes. El orquestador [StartExperience](../Sub_Sources/Custom_ISO_Post-Install/StarExperienceV3/StartExperienceV3_Documentation.md) interviene después de OOBE.
 
-## 4. Procedimientos Técnicos Detallados
+Para probar la propuesta, compila una aplicación de bienvenida con un botón de aceptación y revisa `\Windows\System32\winpeshl.ini` en la subimagen de Windows Setup montada. Las notas recogen este fragmento para iniciar la aplicación.
 
-### 4.1 Mensaje de Bienvenida Interactivo
-Para establecer una interfaz interactiva de bienvenida antes de que se inicie el asistente de discos del instalador:
+```ini
+[LaunchApp]
+AppPath = %SYSTEMDRIVE%\NombreDelExe.exe
+```
 
-1. **Creación del Ejecutable:** Se debe desarrollar y compilar una aplicación portable (por ejemplo, mediante AutoHotkey v2 compilada a `.exe`) que muestre una ventana de bienvenida informativa y un botón de aceptación.
+> [!WARNING]
+> El fragmento solo muestra la llamada a la bienvenida. Conserva el flujo que inicia `setup.exe` y comprueba en una VM que al aceptar se llega al asistente de discos. Un ejecutable ausente o una secuencia incompleta puede impedir el arranque del instalador.
 
-2. **Configuración de WinPE:** Para que WinPE invoque este ejecutable antes de arrancar el instalador estándar, se debe modificar el archivo `winpeshl.ini` en la ruta `\Windows\System32\` de la subimagen de Windows Setup montada.
+### Compatibilidad de la imagen base
 
-3. **Sintaxis del Archivo:** Se añade la ruta de la aplicación personalizada en la sección `[LaunchApp]`, asegurándose de declararla antes de la llamada a `setup.exe`:
-   ```ini
-   [LaunchApp]
-   AppPath = %SYSTEMDRIVE%\NombreDelExe.exe
-   ```
-   *(Nota: Al pulsar el botón "Aceptar" en la aplicación, el proceso debe cerrarse de forma limpia para que el instalador de Windows continúe con el flujo estándar de `setup.exe`)*.
-
-> [!CAUTION]
-> **Riesgo crítico de arranque:**
-> La configuración de `winpeshl.ini` es de carácter crítico. Si el ejecutable definido en `AppPath` no se encuentra en la ruta especificada, tiene un error interno o está corrupto, el proceso de arranque del instalador se detendrá por completo, dejando la imagen ISO inservible. Realice siempre validaciones en máquina virtual (VM) para cada modificación de este archivo.
-
-### 4.2 Reemplazo de Fondos de Pantalla (Wallpapers)
-El entorno WinPE utiliza archivos en formato Bitmap estándar (`.bmp`) para su interfaz visual:
-
-* **Fondo de Pantalla Base (WinPE):** Se modifica sustituyendo el archivo `background.bmp` en la carpeta `\sources` de la ISO.
-
-* **Fondo de Inicio de Setup:** Se modifica sustituyendo el archivo `setup.bmp` en la carpeta `\Windows\System32\` de la subimagen montada.
-
-* **Resolución Recomendada:** 1024x768 píxeles en formato de color de mapa de bits estándar (`.bmp`).
-
-### 4.3 Modificación Interna de Recursos de spwizimg.dll
-Para sustituir el fondo de la ventana principal de instalación y el logotipo de Windows en la pantalla de idioma, se deben alterar los recursos internos de la biblioteca dinámica `spwizimg.dll` ubicada en la carpeta `\sources`:
-
-1. Copiar el archivo `spwizimg.dll` de la carpeta `\sources` de la imagen a un directorio de trabajo local.
-
-2. Abrir la librería con **Resource Hacker**.
-
-3. Realizar las modificaciones de los mapas de bits:
-   * **Fondo del Asistente:** Sustituir el Bitmap identificado con la clave `517 : 1033` (usando una imagen personalizada de WinSlim).
-   * **Logo en Selección de Idioma:** Sustituir el Bitmap identificado con la clave `409 : 1033` (usando el logotipo de WinSlim adaptado).
-
-4. Guardar los cambios y compilar. Reemplazar la DLL modificada de vuelta en la carpeta `\sources`.
-
----
-
-## 5. Compatibilidad y Soporte de Hardware Legacy (Anti-Lockout)
-Una de las directivas principales del proyecto WinSlim es garantizar la estabilidad general y evitar el bloqueo injustificado de hardware antiguo (legacy).
-
-* **El Desafío de POPCNT:** En las compilaciones de Windows más recientes (a partir de la versión 24H2), Microsoft incluye un validador llamado `checkpopcnt.exe` y optimizaciones de núcleo que bloquean de forma estricta el arranque y la instalación en CPUs que carecen de la instrucción de hardware POPCNT (como procesadores de generaciones anteriores Intel Core 2 Duo, AMD Athlon, etc.).
-
-* **La Solución WinSlim:** Para omitir esta restricción y prevenir cuelgues o pantallas azules (BSOD) durante el arranque del instalador, se conservan y empaquetan los binarios de la **versión 19044** (Windows 10 LTSC 21H2). Al no exigir de forma agresiva instrucciones modernas de CPU, se mantiene la compatibilidad universal en equipos legacy, logrando que el instalador de WinSlim sea completamente estable en un espectro de hardware mucho más amplio.
-
----
-
-## 6. Próximos Pasos y Automatización de la Suite
-
-Según las notas de desarrollo (`DevNote_ISO_Experience.md`), se prevén las siguientes mejoras de desarrollo:
-
-1. **Generador de Bienvenida Automatizado:** Desarrollar en AutoHotkey v2 un script estándar de bienvenida y un compilador que genere de forma consistente el ejecutable de bienvenida con la estética e identidad visual de WinSlim.
-
-2. **Scripting para Resource Hacker:** Diseñar un script `.cmd` que ejecute de forma silenciosa la consola de comandos de Resource Hacker, automatizando la inyección de los mapas de bits personalizados en `spwizimg.dll` para acelerar el proceso de build.
-
-3. **Repositorio de Binarios Seguros:** Mantener un control de versiones de los binarios legacy de la compilación `19044` en el repositorio para evitar pérdidas accidentales de compatibilidad de hardware durante actualizaciones de las imágenes base.
-
----
-*WinSlim Dev Team 2026 - Custom Pre-Install Experience & System Compatibility*
+Las notas históricas mencionan binarios de la compilación `19044` y la comprobación de POPCNT. Este directorio contiene recursos gráficos e instrucciones. La compatibilidad de cada combinación de instalador, imagen y CPU requiere pruebas de arranque e instalación.
