@@ -1,0 +1,1 @@
+/S para el setup, instalacion silenciosa
