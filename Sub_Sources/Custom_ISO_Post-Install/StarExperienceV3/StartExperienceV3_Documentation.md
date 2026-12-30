@@ -38,6 +38,18 @@
 
 [Settings.xml](../../../WSCore/Components/StartMenu/Settings.xml) y las [skins](../../../WSCore/Components/StartMenu/Skins/) se incluyen en la carpeta del menú. El CMD no llama a una importación explícita del XML. Verifica el menú, el perfil y los accesos en la sesión de prueba.
 
+## Servicios y tareas de diagnóstico
+
+El REG y `servicesStartup` fijan `Start=4` para `DiagTrack` y `MapsBroker`. El instalador también comunica ambos cambios al administrador de servicios mediante `sc.exe config`. El reinicio final permite aplicar el ajuste si alguno estaba iniciándose. Se conserva la desactivación de `whesvc` del perfil WinSlim, que puede limitar la captura de trazas de rendimiento. Deshabilitar `MapsBroker` impide a las aplicaciones consultar mapas descargados.
+
+El grupo `extraTasks` deshabilita, entre otras, las seis tareas siguientes sin borrarlas. Las rutas parten de `\Microsoft\Windows\`.
+
+- `Customer Experience Improvement Program\Consolidator` y `Customer Experience Improvement Program\UsbCeip`.
+- `Feedback\Siuf\DmClient` y `Feedback\Siuf\DmClientOnScenarioDownload`.
+- `Sustainability\SustainabilityTelemetry` y `DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector`.
+
+Tras reiniciar la VM, comprueba el inicio deshabilitado de los servicios con `sc.exe qc` y el estado de cada tarea presente con `Get-ScheduledTask`.
+
 ## Diagnóstico y pruebas
 
 - El motor reemplaza `C:\WSCore\Logs\StarExperience_Log.txt` al arrancar. Guarda el registro antes de repetir una prueba. SmartPageFile escribe sus diagnósticos en `%ProgramData%\WinSlim\SmartPageFile\`.

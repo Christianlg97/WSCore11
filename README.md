@@ -117,7 +117,7 @@ Las referencias principales son el [orquestador AHK](Sub_Sources/Custom_ISO_Post
 
 | Área | Implementación actual |
 | --- | --- |
-| **Servicios** | La tabla `servicesStartup` del AHK comprueba cada servicio antes de modificar `Start`. Solicita inicio manual para `MapsBroker` y `StorSvc` y deshabilita `CscService`, `DiagTrack`, `SharedAccess`, `whesvc` y `WSearch`. Revisar también el REG. |
+| **Servicios** | La tabla `servicesStartup` del AHK comprueba cada servicio antes de modificar `Start`. Deja `StorSvc` en manual y deshabilita `CscService`, `DiagTrack`, `MapsBroker`, `SharedAccess`, `whesvc` y `WSearch`. `MapsBroker` impide el acceso a mapas sin conexión cuando está deshabilitado. |
 | **Scheduler / MMCSS** | `Win32PrioritySeparation=0x26`; perfil multimedia `Games` con prioridad 2 y categoría `Medium`; `SystemResponsiveness=10`, `NetworkThrottlingIndex=0xFFFFFFFF` y `NoLazyMode=1`. |
 | **Red** | Auto-Tuning normal, heurísticas desactivadas, Fast Open/fallback y RSS/RSC/checksum offload. Intenta desactivar EEE si el controlador expone `*EEE`; deshabilita únicamente `ms_implat` en adaptadores físicos no deshabilitados. |
 | **Energía y memoria** | Importa y activa `WinSlimBoost.pow`; desactiva hibernación, Fast Startup y Power Throttling. [SmartPageFile](WSCore/Components/Hooks/AutoPageFile/) evalúa RAM, disco y volcado para ajustar la paginación y gestiona la tarea Adaptive Boot. SvcHostSplit calcula el umbral según RAM. |
@@ -214,6 +214,7 @@ El historial de Git permite distinguir los cambios del código y los archivos in
 
 | Versión | Fecha | Resumen |
 | --- | --- | --- |
+| Sin publicar | 2026-12-30 | WSCore deshabilita MapsBroker, aplica el ajuste de DiagTrack al administrador de servicios y completa las seis tareas de telemetría. |
 | Estructura del proyecto | 2026-12-24 | Se agrupan las fuentes en `Sub_Sources/` y los recursos de personalización en `Custom_Visuals/`. El destino sigue siendo `C:\WSCore`. |
 | R1.6 · P-2.4.1 · Rev.91 | 2026-12-24 | Open-Shell, ajustes `EnableLPM` y `EnableDIPM` de `storahci` y actualización de componentes de la imagen. |
 | R1.6 · P-2.4.0 · Rev.90 | 2026-12-24 | USBLinker 25.1 y limpieza selectiva de cachés de shaders de Steam. |

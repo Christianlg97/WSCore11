@@ -813,7 +813,7 @@ UpdateStep("Optimizando servicios del sistema... (WinSlim BrainBoost® Engine)")
 servicesStartup := [
     ["CscService",   4, "Offline Files"],
     ["DiagTrack",    4, "Connected User Experiences and Telemetry"],
-    ["MapsBroker",   3, "Downloaded Maps Manager"],
+    ["MapsBroker",   4, "Downloaded Maps Manager"],
     ["StorSvc",      3, "Storage Service"],
     ["SharedAccess", 4, "Internet Connection Sharing (ICS)"],
     ["whesvc",       4, "Windows Health and Optimized Experiences"],
@@ -828,7 +828,11 @@ for _, svc in servicesStartup {
         continue
     }
 
-    exitCode := RunTI('reg add "' svcKey '" /v Start /t REG_DWORD /d ' svc[2] ' /f')
+    ; Sincronizar también el administrador de servicios en la sesión de instalación.
+    if (svc[1] = "DiagTrack" || svc[1] = "MapsBroker")
+        exitCode := RunAdmin('"' sys32 '\sc.exe" config ' svc[1] ' start= disabled')
+    else
+        exitCode := RunTI('reg add "' svcKey '" /v Start /t REG_DWORD /d ' svc[2] ' /f')
     modeStr := (svc[2] = 4) ? "Deshabilitado" : "Manual"
     LogMsg("Services", (exitCode = 0) ? "OK" : "ERROR", svc[1] " (" svc[3] ") -> " modeStr)
 }
@@ -1032,9 +1036,12 @@ extraTasks := [
     "Microsoft\Windows\Application Experience\ProgramDataUpdater",
     "Microsoft\Windows\Application Experience\StartupAppScan",
     "Microsoft\Windows\Autochk\Proxy",
-    "Microsoft\Windows\Customer Experience Improvement Program\Consolidator",
-    "Microsoft\Windows\Customer Experience Improvement Program\UsbCeip",
-    "Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector",
+    "\Microsoft\Windows\Customer Experience Improvement Program\Consolidator",
+    "\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip",
+    "\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector",
+    "\Microsoft\Windows\Feedback\Siuf\DmClient",
+    "\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload",
+    "\Microsoft\Windows\Sustainability\SustainabilityTelemetry",
     "Microsoft\Windows\DiskFootprint\Diagnostics",
     "Microsoft\Windows\FileHistory\File History (maintenance mode)",
     "Microsoft\Windows\Maintenance\WinSAT",
