@@ -963,7 +963,8 @@ RunTI('schtasks /Change /TN "\Microsoft\Windows\Windows Defender\Windows Defende
 ; ============================================================
 ; WinSlim - Exploit Protection (OTA)
 ; ============================================================
-; Desactiva 7 mitigaciones globales mediante PowerShell nativo.
+; Desactiva 6 mitigaciones globales mediante PowerShell nativo.
+; CFG se deja activado: Vanguard (LoL, VALORANT) no arranca sin él (VAN9002).
 ; Ejecución completamente oculta integrada en la fase de Defender.
 ; Compatible con AutoHotkey v2 (32/64 bits).
 ; ============================================================
@@ -980,13 +981,13 @@ if !FileExist(psExe) {
     ps := "$ErrorActionPreference='Stop'; "
         . "try { "
         . "Import-Module ProcessMitigations -ErrorAction Stop; "
-        . "Set-ProcessMitigation -System -Disable CFG,DEP,ForceRelocateImages,BottomUp,HighEntropy,SEHOP,TerminateOnError -ErrorAction Stop; "
+        . "Set-ProcessMitigation -System -Disable DEP,ForceRelocateImages,BottomUp,HighEntropy,SEHOP,TerminateOnError -ErrorAction Stop; "
         . "exit 0 "
         . "} catch { exit 1 }"
 
     commandLine := '"' psExe '" -NoProfile -NonInteractive -WindowStyle Hidden -Command "' ps '"'
 
-    WriteLog("INICIO: aplicando las 7 mitigaciones globales en estado OFF.")
+    WriteLog("INICIO: aplicando las 6 mitigaciones globales en estado OFF.")
 
     try {
         exitCode := RunWait(commandLine, , "Hide")
@@ -1943,6 +1944,30 @@ if FileExist(wallpaperPath) {
 RunAdmin('rundll32.exe user32.dll,UpdatePerUserSystemParameters 1, True')
 RunAdmin('rundll32.exe user32.dll,UpdatePerUserSystemParameters')
 RunAdmin('regedit /s "' components '\Hooks\REGops\Reg-ops.reg"')
+
+; --- Ryzen X3D de dos CCD: plan Equilibrado ---
+; Solo un CCD lleva la caché 3D y WinSlim Boost impide aparcar el otro (CPMINCORES=100).
+; Va después de la última importación de Reg-ops.reg, que fija WinSlim Boost como plan activo.
+cpuName := Trim(RegRead("HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", ""))
+if RegExMatch(cpuName, "i)\b(7900X3D|7950X3D|9900X3D|9950X3D|7945HX3D|9955HX3D)\b") {
+    LogMsg("PowerPlan", "INFO", "Ryzen X3D de dos CCD detectado (" cpuName "): se activa el plan Equilibrado.")
+    RunTI('powercfg -setacvalueindex 381b4222-f694-41f0-9685-ff5bb260df2e SUB_SLEEP STANDBYIDLE 0') ; sin suspensión, como WinSlim Boost
+    RunTI('powercfg -setactive 381b4222-f694-41f0-9685-ff5bb260df2e')
+
+    ; El equipo se reinicia solo: el aviso sale en el siguiente inicio de sesión y después se borra.
+    x3dVbs := customPath "\Aviso_RyzenX3D.vbs"
+    x3dMsg := 'MsgBox "Tu procesador tiene dos CCD y solo uno lleva caché 3D. WinSlim ha activado el plan Equilibrado para que los juegos puedan usar ese CCD." & vbCrLf & vbCrLf & "Para que funcione, instala:" & vbCrLf & "  1. Los controladores de chipset de AMD (amd.com)." & vbCrLf & "  2. Xbox Game Bar, desde Microsoft Store." & vbCrLf & vbCrLf & "Después, deja activado el Modo de juego y reinicia.", 64 + 4096, "WinSlim 11"`r`n'
+        . 'On Error Resume Next`r`n'
+        . 'CreateObject("Scripting.FileSystemObject").DeleteFile WScript.ScriptFullName, True`r`n'
+    try {
+        if FileExist(x3dVbs)
+            FileDelete(x3dVbs)
+        FileAppend(x3dMsg, x3dVbs, "UTF-16")
+        RunAdmin('reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce" /v "WinSlim_AvisoX3D" /t REG_SZ /d "wscript.exe //Nologo \"' x3dVbs '\"" /f')
+    } catch as e {
+        LogMsg("PowerPlan", "ERROR", "No se pudo preparar el aviso de Ryzen X3D: " e.Message)
+    }
+}
 
 ; --- Limpieza tipo FinalClean integrada ---
 UpdateStep("Realizando limpieza final del sistema...")

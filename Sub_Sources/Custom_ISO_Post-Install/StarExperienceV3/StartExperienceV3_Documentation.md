@@ -30,7 +30,7 @@
 | Memoria y servicios | Tras desactivar la hibernación, llama a [WinSlim_SmartPageFile.vbs](../../../WSCore/Components/Hooks/AutoPageFile/WinSlim_SmartPageFile.vbs) y a [SvchostSplit.cmd](../../../WSCore/Components/Hooks/SvcHostSplit/SvchostSplit.cmd). La tabla `servicesStartup` ajusta el inicio de siete servicios si existen. |
 | Red, tareas y dependencias | Aplica la configuración de red, Defender y tareas. Instala .NET Framework, Visual C++, .NET Desktop Runtime, DirectX y Java. |
 | Entorno del usuario | Configura Twinkle Tray, el [tema SlimBlack](../../../WSCore/Components/Visuals/Theme/), los sonidos y el [navegador](../../../WSCore/Components/Browser/). Continúa con Store, Lightshot, Open-Shell, [USBLinker](../../../WSCore/Components/Hooks/USBLinker/), EXEfinder, VLC y gadgets. |
-| Cierre | Reaplica el registro, limpia instaladores, temporales y registros del sistema, y programa la retirada de StartExperience mediante `RunOnce\WinSlim_CleanStartExperience`. |
+| Cierre | Reaplica el registro. En los Ryzen X3D de dos CCD activa después el plan Equilibrado y programa un aviso para el siguiente inicio de sesión. Limpia instaladores, temporales y registros del sistema, y programa la retirada de StartExperience mediante `RunOnce\WinSlim_CleanStartExperience`. |
 
 ### Menú Inicio de Open-Shell
 
