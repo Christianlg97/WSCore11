@@ -88,7 +88,7 @@ flowchart TD
     F --> G[Siguiente sesión: StartExperienceV3.exe]
     G --> H[Registro, arranque, energía, red y servicios]
     H --> I[Dependencias, interfaz y aplicaciones]
-    I --> J[Selección manual de variante de Thorium]
+    I --> J[Variante de Thorium según la CPU]
     J --> K[Integraciones restantes, limpieza y RunOnce]
     K --> L[Reinicio final]
     L --> M[Escritorio con componentes y hooks de WSCore]
@@ -99,11 +99,11 @@ flowchart TD
 | [autounattend.xml](Sub_Sources/Custom_ISO_Post-Install/autounattend.xml) | Selecciona arquitectura `amd64`, idioma `es-ES`, imagen índice 1 y autologon de `Administrador`. Ejecuta PreOOBE en `specialize`. |
 | [PreOOBE.cmd](Sub_Sources/Custom_ISO_Post-Install/$OEM$/$$/Setup/Scripts/PreOOBE.cmd) | Añade exclusiones de Defender, ajusta red/perfil Default y registra `RunOnce\WSLauncher`. El CMD no ejecuta por sí mismo el reinicio. |
 | [wslauncher2.vbs](WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs) | Comprueba el EXE, registra `RunOnce\WSStartExperience` y fuerza el reinicio. Devuelve 10 si falta el EXE y 11 si falla el registro. |
-| StartExperienceV3 | Presenta la interfaz, encadena operaciones y registra su ejecución. Cuenta 41 fases hasta «Hemos terminado». El aviso de reinicio queda fuera del contador. |
+| StartExperienceV3 | Presenta la interfaz, encadena operaciones y registra su ejecución. Cuenta 40 fases hasta «Hemos terminado». El aviso de reinicio queda fuera del contador. |
 | `RunAdmin` / `RunTI` | Ejecutan comandos con espera y registran códigos de salida. `RunTI` utiliza NSudoLC con `-U:T -P:E -Wait`; si falta NSudo, continúa con el contexto administrador disponible. |
 | `Components/Hooks` | Integra registro, paginación, agrupación de servicios, accesos directos, monitor de unidades y herramientas de mantenimiento. |
 
-Windows Setup busca `C:\Windows\Setup\Scripts\PreOOBE.cmd`. [PreOOBE_Backup](Sub_Sources/Custom_ISO_Post-Install/PreOOBE_Backup/) conserva el CMD y la variante VBS como referencia. Durante la postinstalación el usuario elige la variante de Thorium compatible con su CPU (AVX2, AVX, SSE3 o AVX-512).
+Windows Setup busca `C:\Windows\Setup\Scripts\PreOOBE.cmd`. [PreOOBE_Backup](Sub_Sources/Custom_ISO_Post-Install/PreOOBE_Backup/) conserva el CMD y la variante VBS como referencia. Durante la postinstalación StartExperience instala la variante de Thorium más avanzada que admite la CPU (AVX-512, AVX2, AVX o SSE3).
 
 ### Registro y diagnóstico
 
@@ -152,7 +152,7 @@ StartExperience instala .NET Framework 4.8.1/3.5, Visual C++ 2005–2022, .NET D
 1. Preparar una imagen Windows x64 compatible con el idioma `es-ES` y el índice `1` del XML. Comprobar los objetos de Git LFS con `git lfs ls-files`.
 2. Si se ha modificado el AHK o el C#, seguir las [instrucciones de compilación](AI_MAP.md#9-compilación-integración-y-validación) y actualizar el ejecutable correspondiente en `WSCore/`.
 3. Integrar los archivos de la tabla en el medio o en la imagen de destino. Para los fondos y la insignia, seguir la [guía de personalización](Custom_Visuals/README.md).
-4. Arrancar la ISO en una máquina virtual, completar OOBE y elegir la variante de Thorium. Revisar `C:\WSCore\Logs\StarExperience_Log.txt` y el estado del sistema después del último reinicio.
+4. Arrancar la ISO en una máquina virtual, completar OOBE y esperar a que termine StartExperience. Revisar `C:\WSCore\Logs\StarExperience_Log.txt` y el estado del sistema después del último reinicio.
 
 | Origen en el repositorio | Destino |
 | --- | --- |

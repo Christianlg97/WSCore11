@@ -18,7 +18,7 @@
 
 1. Durante `specialize`, [autounattend.xml](../autounattend.xml) ejecuta `C:\Windows\Setup\Scripts\PreOOBE.cmd`. El [CMD de integración](../$OEM$/$$/Setup/Scripts/PreOOBE.cmd) registra `RunOnce\WSLauncher`. [PreOOBE_Backup](../PreOOBE_Backup/) conserva los respaldos.
 2. En el primer inicio de sesión, [wslauncher2.vbs](../../../WSCore/Components/Hooks/WSLauncher/wslauncher2.vbs) comprueba el EXE, escribe `RunOnce\WSStartExperience` y reinicia. Si el EXE falta, devuelve `10`. Si falla la escritura del registro, devuelve `11`.
-3. En la sesión siguiente arranca StartExperience, solicita elevación cuando la necesita y prepara la interfaz de progreso. La instalación requiere elegir la variante de Thorium.
+3. En la sesión siguiente arranca StartExperience, solicita elevación cuando la necesita y prepara la interfaz de progreso. La variante de Thorium se elige según las instrucciones que admite la CPU, sin intervención del usuario.
 
 ## Fases de postinstalación
 

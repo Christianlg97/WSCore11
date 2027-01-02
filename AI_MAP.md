@@ -33,7 +33,7 @@ flowchart TD
     I --> J[C:\WSCore\StartExperienceV3.exe]
     J --> K[Registro, BCD, energía, red y Defender]
     K --> L[Dependencias, aplicaciones y personalización]
-    L --> M[Selección manual de variante de Thorium]
+    L --> M[Variante de Thorium según la CPU]
     M --> N[Limpieza y RunOnce de autoborrado]
     N --> O[Reinicio final]
 ```
@@ -45,7 +45,7 @@ Detalles que forman parte del contrato:
 - En `specialize` el XML llama al CMD de `Windows\Setup\Scripts`. Los archivos de `PreOOBE_Backup/` quedan fuera de esa cadena.
 - `PreOOBE.cmd` añade exclusiones de Defender, ajusta red y perfil Default y crea `HKLM\...\RunOnce\WSLauncher`.
 - `wslauncher2.vbs` valida `C:\WSCore\StartExperienceV3.exe`, crea `RunOnce\WSStartExperience` y reinicia. Sale con código `10` si falta el EXE y `11` si no puede escribir RunOnce.
-- StartExperience necesita interacción para elegir Thorium AVX2, AVX, SSE3 o AVX-512.
+- StartExperience elige Thorium AVX-512, AVX2, AVX o SSE3 con `IsProcessorFeaturePresent`, sin preguntar.
 - El último reinicio deja un RunOnce que elimina los archivos `StartExperience*`/`StarExperience*` del payload.
 
 ## 4. Estructura del repositorio
@@ -101,7 +101,7 @@ Todas las rutas de desarrollo parten de la raíz del repositorio. El [árbol del
 
 ### Fases actuales
 
-`ProgressMaxSteps := 41`. Hay 41 llamadas normales hasta `Hemos terminado.` y una llamada especial a `Reiniciando...` que no incrementa el contador.
+`ProgressMaxSteps := 40`. Hay 40 llamadas normales hasta `Hemos terminado.` y una llamada especial a `Reiniciando...` que no incrementa el contador.
 
 Las fases se agrupan así:
 
@@ -129,7 +129,7 @@ Para repetir la instalación hay que recuperar el estado inicial de la VM y del 
 | Carpeta | Contenido/consumidor |
 | --- | --- |
 | `Bright/` | Instalador renombrado de Twinkle Tray; lo consume StartExperience. |
-| `Browser/` | Instaladores Thorium por ISA; LFS; se elige uno manualmente y luego se borran. |
+| `Browser/` | Instaladores Thorium por ISA; LFS; se instala el más avanzado que admite la CPU y luego se borran. |
 | `Drivers/` | Herramienta binaria de drivers; accesible mediante shortcuts, no instalada por el AHK. |
 | `Gadgets/` | MSI de gadgets clásicos; lo instala y borra StartExperience. |
 | `Media/` | Sonido de inicio y VLC. |
